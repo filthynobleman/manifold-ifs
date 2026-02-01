@@ -1,0 +1,43 @@
+cmake_minimum_required(VERSION 3.23)
+project(ManifoldIFS LANGUAGES C CXX)
+
+
+# Include dependencies
+include_directories("${CMAKE_SOURCE_DIR}/deps/eigen")
+include_directories("${CMAKE_SOURCE_DIR}/deps/libigl/include")
+include_directories("${CMAKE_SOURCE_DIR}/deps/stb")
+
+# Try find OpenMP
+find_package(OpenMP)
+if (OpenMP_FOUND)
+    message("Found OpenMP.")
+else()
+    message("OpenMP not found.")
+endif()
+
+
+# Project includes
+include_directories("${CMAKE_SOURCE_DIR}/include")
+
+
+# Project libraries
+add_library(IFS_UTILS STATIC    "${CMAKE_SOURCE_DIR}/src/utils/image.cpp"
+                                "${CMAKE_SOURCE_DIR}/src/utils/io.cpp")
+set_target_properties(IFS_UTILS PROPERTIES CXX_STANDARD 17)
+if (OpenMP_FOUND)
+    target_link_libraries(IFS_UTILS OpenMP::OpenMP_CXX)
+endif()
+add_library(IFS_2D STATIC   "${CMAKE_SOURCE_DIR}/src/2d/ifs2d.cpp"
+                            "${CMAKE_SOURCE_DIR}/src/2d/simulation2d.cpp")
+set_target_properties(IFS_2D PROPERTIES CXX_STANDARD 17)
+if (OpenMP_FOUND)
+    target_link_libraries(IFS_2D IFS_UTILS OpenMP::OpenMP_CXX)
+else()
+    target_link_libraries(IFS_2D IFS_UTILS)
+endif()
+
+
+# Applications
+add_executable(Sierpinski "${CMAKE_SOURCE_DIR}/src/apps/sierpinski.cpp")
+set_target_properties(Sierpinski PROPERTIES CXX_STANDARD 17)
+target_link_libraries(Sierpinski IFS_2D IFS_UTILS)

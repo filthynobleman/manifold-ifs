@@ -1,0 +1,27 @@
+{
+    "attraction_factor" : 0.333333,
+    "directions" : [
+        0,
+        45,
+        90,
+        134,
+        180,
+        225,
+        270,
+        315
+    ],
+    "velocities" : [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+    ],
+    "particles" : 4000000,
+    "iterations" : 2000,
+    "resolution" : 2048,
+    "output" : "example-01.png"
+}

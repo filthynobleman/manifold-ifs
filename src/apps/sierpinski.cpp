@@ -79,27 +79,23 @@ int main(int argc, const char* const argv[])
     for (int i = 0; i < 3; ++i)
     {
         double t = i * 2.0 * M_PI / 3.0;
-        Displacers(i, 0) = std::cos(t);
-        Displacers(i, 1) = std::sin(t);
+        Displacers(i, 0) = std::sin(t);
+        Displacers(i, 1) = std::cos(t);
     }
-
     std::cout << "Displacers created." << std::endl;
 
     // Create IFS
     ifs::IFS2D System(Displacers, 0.5);
-
     std::cout << "System initialized." << std::endl;
 
-    // Create simulation with 10k particles
+    // Create simulation
     ifs::Simulation2D Sim(System, CLIArgs.NumParticles);
-
     std::cout << "Simulation initialized." << std::endl;
 
-    // Iterate for 100 steps
+    // Simulate
     StartTimer();
     Sim.ApplySteps(CLIArgs.NumIterations);
     double ETA = StopTimer();
-
     std::cout << "Simulation done." << std::endl;
     std::cout << "  Num. particles:  " << CLIArgs.NumParticles << std::endl;
     std::cout << "  Num. iterations: " << CLIArgs.NumIterations << std::endl;
@@ -107,6 +103,7 @@ int main(int argc, const char* const argv[])
 
     // Export
     Sim.AsImage(CLIArgs.ImgSize).Export(CLIArgs.OutFile);
-
     std::cout << "Image exported to " << CLIArgs.OutFile << '.' << std::endl;
+
+    return EXIT_SUCCESS;
 }

@@ -6,6 +6,7 @@ project(ManifoldIFS LANGUAGES C CXX)
 include_directories("${CMAKE_SOURCE_DIR}/deps/eigen")
 include_directories("${CMAKE_SOURCE_DIR}/deps/libigl/include")
 include_directories("${CMAKE_SOURCE_DIR}/deps/stb")
+include_directories("${CMAKE_SOURCE_DIR}/deps/json/include")
 
 # Try find OpenMP
 find_package(OpenMP)
@@ -41,3 +42,7 @@ endif()
 add_executable(Sierpinski "${CMAKE_SOURCE_DIR}/src/apps/sierpinski.cpp")
 set_target_properties(Sierpinski PROPERTIES CXX_STANDARD 17)
 target_link_libraries(Sierpinski IFS_2D IFS_UTILS)
+
+add_executable(IFS2D "${CMAKE_SOURCE_DIR}/src/apps/ifs2d.cpp")
+set_target_properties(IFS2D PROPERTIES CXX_STANDARD 17)
+target_link_libraries(IFS2D IFS_2D IFS_UTILS)

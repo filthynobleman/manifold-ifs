@@ -1,0 +1,13 @@
+{
+    "attraction_factor" : 0.5,
+    "directions" : [
+        90,
+        210,
+        330
+    ],
+    "velocities" : 1.0,
+    "particles" : 1000000,
+    "iterations" : 1000,
+    "resolution" : 1024,
+    "output" : "./sierpinski-triangle.png"
+}

@@ -1,0 +1,16 @@
+{
+    "attraction_factor" : 0.333333,
+    "displacements" : [
+        [0, 0],
+        [1, 0],
+        [2, 0],
+        [0, 1],
+        [2, 1],
+        [0, 2],
+        [1, 2],
+        [2, 2]
+    ],
+    "particles" : 4000000,
+    "iterations" : 1000,
+    "resolution" : 2048
+}

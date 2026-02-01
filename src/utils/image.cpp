@@ -17,6 +17,7 @@
 
 
 #include <sstream>
+#include <cstring>
 
 
 ifs::Image::Image(const std::string &Filename)

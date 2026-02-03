@@ -36,6 +36,14 @@ if (OpenMP_FOUND)
 else()
     target_link_libraries(IFS_2D IFS_UTILS)
 endif()
+add_library(IFS_3D STATIC   "${CMAKE_SOURCE_DIR}/src/3d/mesh.cpp"
+                            "${CMAKE_SOURCE_DIR}/src/3d/particle.cpp")
+set_target_properties(IFS_3D PROPERTIES CXX_STANDARD 17)
+if (OpenMP_FOUND)
+    target_link_libraries(IFS_3D IFS_UTILS OpenMP::OpenMP_CXX)
+else()
+    target_link_libraries(IFS_3D IFS_UTILS)
+endif()
 
 
 # Applications
@@ -46,3 +54,7 @@ target_link_libraries(Sierpinski IFS_2D IFS_UTILS)
 add_executable(IFS2D "${CMAKE_SOURCE_DIR}/src/apps/ifs2d.cpp")
 set_target_properties(IFS2D PROPERTIES CXX_STANDARD 17)
 target_link_libraries(IFS2D IFS_2D IFS_UTILS)
+
+add_executable(IFS3D "${CMAKE_SOURCE_DIR}/src/apps/ifs3d.cpp")
+set_target_properties(IFS3D PROPERTIES CXX_STANDARD 17)
+target_link_libraries(IFS3D IFS_3D IFS_UTILS)

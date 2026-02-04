@@ -37,7 +37,9 @@ else()
     target_link_libraries(IFS_2D IFS_UTILS)
 endif()
 add_library(IFS_3D STATIC   "${CMAKE_SOURCE_DIR}/src/3d/mesh.cpp"
-                            "${CMAKE_SOURCE_DIR}/src/3d/particle.cpp")
+                            "${CMAKE_SOURCE_DIR}/src/3d/particle.cpp"
+                            "${CMAKE_SOURCE_DIR}/src/3d/ifs3d.cpp"
+                            "${CMAKE_SOURCE_DIR}/src/3d/simulation3d.cpp")
 set_target_properties(IFS_3D PROPERTIES CXX_STANDARD 17)
 if (OpenMP_FOUND)
     target_link_libraries(IFS_3D IFS_UTILS OpenMP::OpenMP_CXX)

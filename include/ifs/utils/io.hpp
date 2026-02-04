@@ -20,5 +20,9 @@ bool WritePointCloud(const std::string& Filename,
 bool WriteTrajectory(const std::string& Filename,
                      const Eigen::MatrixXd& Points,
                      bool Loop = false);
+
+bool WriteDirection(const std::string& Filename,
+                    const Eigen::MatrixXd& Points,
+                    const Eigen::MatrixXd& Dirs);
     
 } // namespace ifs

@@ -50,6 +50,7 @@ ifs::Particle& ifs::Particle::operator=(ifs::Particle &&P)
 
 ifs::Particle::~Particle() { }
 
+int ifs::Particle::GetTriangle() const { return m_Tri; }
 int ifs::Particle::NumDirections() const { return m_Dirs.size(); }
 const Eigen::Vector2d &ifs::Particle::Direction(int i) const { return m_Dirs[i]; }
 const Eigen::Vector2d &ifs::Particle::Position() const { return m_Pos; }
@@ -115,18 +116,16 @@ double ifs::Particle::MoveUntilEdge(const Eigen::Vector2d &Dir,
         }
     }
 
+    // Final position
+    m_Pos += std::min(d, Dist2D) * Dir;
+
+    // Clamp inside triangle (with margin)
+    m_Pos.x() = std::min(1.0 - 1e-3, std::max(1e-3, m_Pos.x()));
+    m_Pos.y() = std::min(1 - 1e-3 - m_Pos.x(), std::max(1e-3, m_Pos.y()));
+    
     // If no edge has been reached, stop here
     if (Dist2D < d)
-    {
-        m_Pos += Dist2D * Dir;
         return Distance;
-    }
-    
-    // Final position
-    m_Pos += d * Dir;
-    // Clamp inside triangle
-    m_Pos.x() = std::min(1.0, std::max(0.0, m_Pos.x()));
-    m_Pos.y() = std::min(1 - m_Pos.x(), std::max(0.0, m_Pos.y()));
 
     // Get crossing point
     double s = m_Pos.x();
@@ -154,8 +153,8 @@ double ifs::Particle::MoveUntilEdge(const Eigen::Vector2d &Dir,
     }
 
     // Clamp inside the triangle to avoid crossing again the same edge
-    m_Pos.x() = std::min(1.0 - 1e-4, std::max(1e-4, m_Pos.x()));
-    m_Pos.y() = std::min(1.0 - m_Pos.x(), std::max(1e-4, m_Pos.y()));
+    m_Pos.x() = std::min(1.0 - 1e-3, std::max(1e-3, m_Pos.x()));
+    m_Pos.y() = std::min(1.0 - 1e-3 - m_Pos.x(), std::max(1e-3, m_Pos.y()));
 
     // Compute local bases
     int v1 = (e + 1) % 3;

@@ -38,6 +38,8 @@ public:
     ifs::Particle& operator=(ifs::Particle&& P);
     ~Particle();
 
+    int GetTriangle() const;
+
     int NumDirections() const;
     const Eigen::Vector2d& Direction(int i) const;
     const Eigen::Vector2d& Position() const;

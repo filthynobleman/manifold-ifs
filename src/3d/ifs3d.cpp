@@ -10,8 +10,9 @@
 #include <ifs/3d/ifs3d.hpp>
 
 #include <ifs/utils/utils.hpp>
+#include <ifs/utils/exact_geodesic.h>
 
-#include <igl/exact_geodesic.h>
+// #include <igl/exact_geodesic.h>
 #include <igl/grad.h>
 #include <igl/doublearea.h>
 
@@ -26,12 +27,15 @@ ifs::IFS3D::IFS3D(const ifs::Mesh &M,
     TS[0] = m_Source;
     Eigen::VectorXi VT = Eigen::VectorXi::LinSpaced(M.NumVertices(), 0, M.NumVertices() - 1);
     Eigen::VectorXi TT(0);
-    igl::exact_geodesic(M.Vertices(), M.Triangles(), VS, TS, VT, TT, m_Dists);
+    // Use modified IGL's geodesics to also get back the gradient
+    std::cout << "?" << std::endl;
+    igl::exact_geodesic(M.Vertices(), M.Triangles(), VS, TS, VT, TT, m_Dists, m_Grads);
+    std::cout << "?" << std::endl;
 
-    // Compute gradient of geodesic distance
-    Eigen::SparseMatrix<double> G;
-    igl::grad(M.Vertices(), M.Triangles(), G);
-    m_Grads = (G * m_Dists).eval().reshaped(M.NumTriangles(), 3);
+    // // Compute gradient of geodesic distance
+    // Eigen::SparseMatrix<double> G;
+    // igl::grad(M.Vertices(), M.Triangles(), G);
+    // m_Grads = (G * m_Dists).eval().reshaped(M.NumTriangles(), 3);
     // Eigen::MatrixXd TriGrads = (G * m_Dists).eval().reshaped(M.NumTriangles(), 3);
     // m_Grads.setZero(m_Mesh.NumVertices(), 3);
     // Eigen::VectorXd Areas;
@@ -82,35 +86,22 @@ const Eigen::MatrixXd &ifs::IFS3D::GetGradients() const { return m_Grads; }
 Eigen::Vector3d ifs::IFS3D::GetGradient(int i) const { return m_Grads.row(i); }
 
 int ifs::IFS3D::NumDisplacers() const { return m_Dirs.rows(); }
-Eigen::Vector2d ifs::IFS3D::GetDisplacer(int i) const { return GetVelocity(i) * GetDirection(i); }
-Eigen::Vector2d ifs::IFS3D::GetDirection(int i) const { return m_Dirs.row(i); }
+Eigen::Vector3d ifs::IFS3D::GetDisplacer(int i) const { return GetVelocity(i) * GetDirection(i); }
+Eigen::Vector3d ifs::IFS3D::GetDirection(int i) const { return m_Dirs.row(i); }
 double ifs::IFS3D::GetVelocity(int i) const { return m_Vels[i]; }
 double ifs::IFS3D::GetAttraction() const { return m_Attract; }
 
 void ifs::IFS3D::SetDisplacers(int n)
 {
     // Compute the n roots of unity
-    Eigen::MatrixXd ROU;
-    ROU.resize(2, n);
+    m_Dirs.resize(n, 3);
     for (int i = 0; i < n; ++i)
     {
         double t = 2.0 * i * M_PI / n;
-        ROU(0, i) = std::cos(t);
-        ROU(1, i) = std::sin(t);
+        m_Dirs(i, 0) = std::cos(t);
+        m_Dirs(i, 1) = std::sin(t);
+        m_Dirs(i, 2) = 0;
     }
-
-    // Get two orthogonal vectors on the tangent plane of the source triangle
-    Eigen::Matrix<double, 3, 2> Frame;
-    Frame.col(0) = GetMesh().Jacobian(GetSource()) * Eigen::Vector3d{ 1.0, 0.0, 0.0 };
-    Frame.col(0).normalize();
-    Frame.col(1) = GetMesh().Normal(GetSource()).cross(Frame.col(0));
-
-    // Rotate the roots of unity to the tangent plane
-    ROU = (Frame * ROU).eval();
-    // Rotate it back to 2D, but accounting for Jacobian distortion
-    ROU = (GetMesh().InvJacobian(GetSource()) * ROU).transpose().eval();
-    // Get only the first two columns
-    m_Dirs = ROU(Eigen::all, Eigen::seq(0, 1));
 
     // Use temporary default values
     m_Vels.setOnes(n);

@@ -11,6 +11,8 @@
 
 #include <igl/readOBJ.h>
 #include <igl/per_face_normals.h>
+#include <igl/doublearea.h>
+#include <igl/edge_lengths.h>
 
 ifs::Mesh::Mesh(const std::string &Filename)
 {
@@ -27,6 +29,8 @@ ifs::Mesh::Mesh(const ifs::Mesh &M)
     m_iJ = M.m_iJ;
     m_T2T = M.m_T2T;
     m_ECross = M.m_ECross;
+    m_Areas = M.m_Areas;
+    m_Edges = M.m_Edges;
 }
 
 ifs::Mesh::Mesh(ifs::Mesh &&M)
@@ -38,6 +42,8 @@ ifs::Mesh::Mesh(ifs::Mesh &&M)
     m_iJ = std::move(M.m_iJ);
     m_T2T = std::move(M.m_T2T);
     m_ECross = std::move(M.m_ECross);
+    m_Areas = std::move(M.m_Areas);
+    m_Edges = std::move(M.m_Edges);
 }
 
 ifs::Mesh& ifs::Mesh::operator=(const ifs::Mesh &M)
@@ -49,6 +55,8 @@ ifs::Mesh& ifs::Mesh::operator=(const ifs::Mesh &M)
     m_iJ = M.m_iJ;
     m_T2T = M.m_T2T;
     m_ECross = M.m_ECross;
+    m_Areas = M.m_Areas;
+    m_Edges = M.m_Edges;
 
     return *this;
 }
@@ -62,6 +70,8 @@ ifs::Mesh& ifs::Mesh::operator=(ifs::Mesh &&M)
     m_iJ = std::move(M.m_iJ);
     m_T2T = std::move(M.m_T2T);
     m_ECross = std::move(M.m_ECross);
+    m_Areas = std::move(M.m_Areas);
+    m_Edges = std::move(M.m_Edges);
 
     return *this;
 }
@@ -84,6 +94,22 @@ const Eigen::MatrixXi &ifs::Mesh::TriTriAdj() const { return m_T2T; }
 int ifs::Mesh::TriTriAdj(int i, int j) const { return m_T2T(i, j); }
 const Eigen::MatrixXi &ifs::Mesh::EdgeCross() const { return m_ECross; }
 int ifs::Mesh::EdgeCross(int i, int j) const { return m_ECross(i, j); }
+const Eigen::VectorXd &ifs::Mesh::Areas() const { return m_Areas; }
+double ifs::Mesh::Area(int i) const { return m_Areas[i]; }
+const Eigen::MatrixXd &ifs::Mesh::EdgeLengths() const { return m_Edges; }
+double ifs::Mesh::EdgeLength(int i, int j) const { return m_Edges(i, j); }
+
+Eigen::Matrix3d ifs::Mesh::LocalReferenceFrame(int i) const
+{
+    Eigen::Matrix3d LRF;
+    // X axis is edge e01
+    // Z axis is the normal
+    // Y axis obtained through dot product
+    LRF.col(0) = (Vertex(m_T(i, 1)) - Vertex(m_T(i, 0))).normalized();
+    LRF.col(2) = Normal(i);
+    LRF.col(1) = LRF.col(2).cross(LRF.col(0));
+    return LRF;
+}
 
 
 
@@ -91,6 +117,10 @@ void ifs::Mesh::Init()
 {
     // Compute normals
     igl::per_face_normals(m_V, m_T, m_N);
+    // Compute areas and edge lengths
+    igl::doublearea(m_V, m_T, m_Areas);
+    m_Areas *= 0.5;
+    igl::edge_lengths(m_V, m_T, m_Edges);
     // Compute unique edges
     std::vector<std::pair<std::pair<int, int>, std::pair<int, int>>> Edges;
     Edges.reserve(3 * NumTriangles());
@@ -147,14 +177,9 @@ void ifs::Mesh::Init()
         i++;
     }
 
-    // Compute jacobians
+    // Compute barycentric conversion matrices
     m_J.resize(NumTriangles());
     m_iJ.resize(NumTriangles());
-    // This is the canonical UV map of a triangle
-    Eigen::Matrix3d UV; 
-    UV.col(0) = Eigen::Vector3d{ 0.0, 0.0, 1.0 };
-    UV.col(1) = Eigen::Vector3d{ 1.0, 0.0, 1.0 };
-    UV.col(2) = Eigen::Vector3d{ 0.0, 1.0, 1.0 };
     // This can be done in parallel, since Jacobian vectors are preallocated
     #pragma omp parallel for
     for (int i = 0; i < NumTriangles(); ++i)
@@ -164,9 +189,12 @@ void ifs::Mesh::Init()
         for (int j = 0; j < 3; ++j)
             V3D.col(j) = Vertex(Triangles(i, j));
 
-        // Compute Jacobian: J * UV = V3D
-        m_J[i] = V3D * UV.inverse();
-        // Compute inverse Jacobian
+        // From barycentric to 3D
+        // J * I = V3D -> J = V3D
+        m_J[i] = V3D;
+        // From 3D to barycentric
         m_iJ[i] = m_J[i].inverse();
+        // m_iJ[i].setIdentity();
+        // m_J[i].ldlt().solveInPlace(m_iJ[i]);
     }
 }

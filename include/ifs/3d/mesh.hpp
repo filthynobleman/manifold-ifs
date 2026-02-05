@@ -27,10 +27,10 @@ private:
     // Normals
     Eigen::MatrixXd m_N;
 
-    // Jacobian 2D -> 3D
+    // Baryc -> 3D
     std::vector<Eigen::Matrix3d> m_J;
 
-    // Inverse Jacobian 3D -> 2D
+    // Inverse 3D -> Baryc
     std::vector<Eigen::Matrix3d> m_iJ;
 
     // Triangle-triangle adjacency map
@@ -38,6 +38,12 @@ private:
 
     // From which edge the adjacent triangle is entered
     Eigen::MatrixXi m_ECross;
+
+    // Triangle areas
+    Eigen::VectorXd m_Areas;
+
+    // Edge lengths
+    Eigen::MatrixXd m_Edges;
 
     void Init();
 
@@ -60,6 +66,11 @@ public:
     const Eigen::MatrixXd& Normals() const;
     Eigen::Vector3d Normal(int i) const;
 
+    const Eigen::VectorXd& Areas() const;
+    double Area(int i) const;
+    const Eigen::MatrixXd& EdgeLengths() const;
+    double EdgeLength(int i, int j) const;
+
     const Eigen::Matrix3d& Jacobian(int i) const;
     const Eigen::Matrix3d& InvJacobian(int i) const;
 
@@ -68,6 +79,9 @@ public:
 
     const Eigen::MatrixXi& EdgeCross() const;
     int EdgeCross(int i, int j) const;
+
+
+    Eigen::Matrix3d LocalReferenceFrame(int i) const;
 };
 
 } // namespace ifs

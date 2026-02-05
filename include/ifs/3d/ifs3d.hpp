@@ -48,8 +48,8 @@ public:
     Eigen::Vector3d GetGradient(int i) const;
 
     int NumDisplacers() const;
-    Eigen::Vector2d GetDisplacer(int i) const;
-    Eigen::Vector2d GetDirection(int i) const;
+    Eigen::Vector3d GetDisplacer(int i) const;
+    Eigen::Vector3d GetDirection(int i) const;
     double GetVelocity(int i) const;
     double GetAttraction() const;
 

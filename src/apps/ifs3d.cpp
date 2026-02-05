@@ -24,24 +24,25 @@ int main(int argc, const char* const argv[])
     int n = 2;
     Sys.SetDisplacers(n);
 
-    ifs::Simulation3D Sim(Sys, 1000);
-    Sim.ApplySteps(1000);
+    ifs::Simulation3D Sim(Sys, 100);
+    Sim.ApplySteps(10);
 
     ifs::WritePointCloud("./sierpinski3d.obj", Sim.GetPositions());
 
     
 
-    // ifs::Particle P(11231, {0.3, 0.3}, {{0.0, 1.0}});
+    // ifs::Particle P(11231, M);
 
     // Eigen::MatrixXd Pts;
-    // Pts.resize(100, 3);
+    // Pts.resize(10000, 3);
     // Pts.row(0) = P.Position3D(M);
     // double D = 10.0;
     // int i = 1;
     // while (D > 0)
     // {
-    //     D -= P.MoveUntilEdge(P.Direction(0), D, M);
+    //     D -= P.MoveUntilEdge({ 1.0, 0.0, 0.0 }, D, M);
     //     Pts.row(i++) = P.Position3D(M);
+    //     // std::cout << D << std::endl;
     // }
     // Pts.conservativeResize(i, 3);
     // D = 0.0;

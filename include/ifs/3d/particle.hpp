@@ -22,16 +22,15 @@ private:
     // Index of current triangles
     int m_Tri;
 
-    // 2D position of the particle inside triangle
-    Eigen::Vector2d m_Pos;
+    // Position in barycentric coordinates
+    Eigen::Vector3d m_Pos;
 
-    // 2D directions to carry
-    std::vector<Eigen::Vector2d> m_Dirs;
+    // Local reference frame for directions
+    Eigen::Matrix3d m_LRF;
 
 public:
     Particle(int TriIdx, 
-             const Eigen::Vector2d& Baryc,
-             const std::vector<Eigen::Vector2d>& Directions);
+             const ifs::Mesh& M);
     Particle(const ifs::Particle& P);
     Particle(ifs::Particle&& P);
     ifs::Particle& operator=(const ifs::Particle& P);
@@ -40,15 +39,14 @@ public:
 
     int GetTriangle() const;
 
-    int NumDirections() const;
-    const Eigen::Vector2d& Direction(int i) const;
-    const Eigen::Vector2d& Position() const;
+    const Eigen::Vector3d& Position() const;
     Eigen::Vector3d Position3D(const ifs::Mesh& M) const;
+    const Eigen::Matrix3d& LocalReferenceFrame() const;
 
-    double MoveUntilEdge(const Eigen::Vector2d& Dir,
+    double MoveUntilEdge(const Eigen::Vector3d& Dir,
                          double Distance,
                          const ifs::Mesh& M);
-    void Move(int Dir,
+    void Move(const Eigen::Vector3d& Dir,
               double Distance,
               const ifs::Mesh& M);
 };

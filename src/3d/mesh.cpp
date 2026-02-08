@@ -193,8 +193,8 @@ void ifs::Mesh::Init()
         // J * I = V3D -> J = V3D
         m_J[i] = V3D;
         // From 3D to barycentric
-        m_iJ[i] = m_J[i].inverse();
+        m_iJ[i] = V3D.inverse();
         // m_iJ[i].setIdentity();
-        // m_J[i].ldlt().solveInPlace(m_iJ[i]);
+        // V3D.ldlt().solveInPlace(m_iJ[i]);
     }
 }

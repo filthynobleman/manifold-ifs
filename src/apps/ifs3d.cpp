@@ -21,7 +21,7 @@ int main(int argc, const char* const argv[])
 
     ifs::Mesh M("../samples/meshes/pocket.obj");
     ifs::IFS3D Sys(M, 11231);
-    int n = 2;
+    int n = 3;
     Sys.SetDisplacers(n);
 
     ifs::Simulation3D Sim(Sys, 100);
@@ -36,16 +36,23 @@ int main(int argc, const char* const argv[])
     // Eigen::MatrixXd Pts;
     // Pts.resize(10000, 3);
     // Pts.row(0) = P.Position3D(M);
-    // double D = 10.0;
+    // const double DD = 2.0;
     // int i = 1;
-    // while (D > 0)
+    // size_t State = 0;
+    // for (int k = 0; k < 10; ++k)
     // {
-    //     D -= P.MoveUntilEdge({ 1.0, 0.0, 0.0 }, D, M);
-    //     Pts.row(i++) = P.Position3D(M);
-    //     // std::cout << D << std::endl;
+    //     double D = DD;
+    //     Eigen::Vector3d Direction{ 1.0, 0.0, 0.0 };
+    //     State = ifs::RandHash(State);
+    //     Direction *= ((State & 1) == 1) ? 1 : -1;
+    //     while (D > 0)
+    //     {
+    //         D -= P.MoveUntilEdge(Direction, D, M);
+    //         Pts.row(i++) = P.Position3D(M);
+    //     }
     // }
     // Pts.conservativeResize(i, 3);
-    // D = 0.0;
+    // double D = 0.0;
     // for (int j = 1; j < i; ++j)
     //     D += (Pts.row(j) - Pts.row(j - 1)).norm();
     // std::cout << D << std::endl;

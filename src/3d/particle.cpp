@@ -73,7 +73,7 @@ double ifs::Particle::MoveUntilEdge(const Eigen::Vector3d &Dir,
 {
     // Find intersection to edges
     // Easier with barycentric coordinates
-    Eigen::Vector3d BDir = M.InvJacobian(m_Tri) * (m_LRF * Dir);
+    Eigen::Vector3d BDir = M.InvJacobian(m_Tri) * (m_LRF * Dir).stableNormalized();
     // BDir.stableNormalize();
     Eigen::Vector3d t = -m_Pos.cwiseQuotient(BDir);
 
@@ -82,16 +82,29 @@ double ifs::Particle::MoveUntilEdge(const Eigen::Vector3d &Dir,
     double d = std::numeric_limits<double>::infinity();
     for (int j = 0; j < 3; ++j)
     {
-        if (t[j] <= 1e-6)
+        if (t[j] <= -1e-12)
             continue;
-        if (t[j] > d && d >= 1e-6)
+        if (t[j] > d)
+            continue;
+        if (BDir[j] >= 0)
             continue;
         e = j;
-        d = t[j];
+        d = std::abs(t[j]);
     }
     if (e < 0)
     {
-        std::cerr << "Abort mission" << std::endl;
+        // for (int j = 0; j < 3; ++j)
+        // {
+        //     if (std::abs(t[j]) <= 1e-12)
+        //         continue;
+        //     if (std::abs(t[j]) > d && d >= 1e-12)
+        //         continue;
+        //     e = j;
+        //     d = t[j];
+        // }
+        std::cerr << m_Pos.transpose() << std::endl;
+        std::cerr << BDir.transpose() << std::endl;
+        std::cerr << t.transpose() << std::endl;
         exit(EXIT_FAILURE);
     }
 
@@ -102,13 +115,13 @@ double ifs::Particle::MoveUntilEdge(const Eigen::Vector3d &Dir,
     double Dist3D = d; //(M.Jacobian(m_Tri) * d * BDir).eval().norm();
 
 
-    if (d < 1e-4)
-        return Distance;
+    // if (d < 1e-4)
+    //     return Distance;
 
     // We end up inside the triangle? (allow for some threshold)
     if (Distance < Dist3D - 1e-3)
     {
-        m_Pos += d * BDir;
+        m_Pos += Distance * BDir;
         return Distance;
     }
 
@@ -138,10 +151,18 @@ double ifs::Particle::MoveUntilEdge(const Eigen::Vector3d &Dir,
     // Compute local bases
     int v1 = M.Triangles(m_Tri, (e + 1) % 3);
     int v2 = M.Triangles(m_Tri, (e + 2) % 3);
+    int v3 = M.Triangles(m_Tri, e);
+    int v4 = M.Triangles(M.TriTriAdj(m_Tri, e), ee);
     Eigen::Vector3d E1 = (M.Vertex(v2) - M.Vertex(v1)).eval().stableNormalized();
     Eigen::Vector3d E2 = -E1;
     Eigen::Vector3d B1 = M.Normal(m_Tri).cross(E1).stableNormalized();
     Eigen::Vector3d B2 = M.Normal(M.TriTriAdj(m_Tri, e)).cross(E2).stableNormalized();
+    // // This one is more robust if triangles are not oriented coherently
+    // // Though, it's probably less robust if triangles are bad
+    // Eigen::Vector3d B1 = (M.Vertex(v3) - M.Vertex(v1)).eval();
+    // B1 = (B1 - B1.dot(E1) * E1).eval().stableNormalized();
+    // Eigen::Vector3d B2 = (M.Vertex(v4) - M.Vertex(v1)).eval();
+    // B2 = (B2 - B2.dot(E2) * E2).eval().stableNormalized();
 
     // Parallel transport of local reference frame
     for (int i = 0; i < 2; ++i)

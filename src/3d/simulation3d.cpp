@@ -68,7 +68,7 @@ void ifs::Simulation3D::ApplySteps(int NSteps)
             // Move in the selected random direction
             int Dir = m_States[i] % m_Sys.NumDisplacers();
             double Vel = m_Sys.GetVelocity(Dir);
-            m_Parts[i].Move(m_Sys.GetDirection(Dir), Vel, m_Sys.GetMesh());
+            m_Parts[i].Move(m_Sys.GetDirection(Dir).normalized(), Vel, m_Sys.GetMesh());
 
             // // How much distance coming back?
             // // Get geodesic distance from source by barycentric interpolation
@@ -85,7 +85,8 @@ void ifs::Simulation3D::ApplySteps(int NSteps)
             //     // If we are on the triangle, gradient is trivial
             //     if (m_Parts[i].GetTriangle() == m_Sys.GetSource())
             //     {
-            //         Eigen::Vector2d Grad2D = Eigen::Vector2d{ 1.0 / 3.0, 1.0 / 3.0} - m_Parts[i].Position();
+            //         Eigen::Vector3d Grad2D = Eigen::Vector3d{ 1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0} - m_Parts[i].Position();
+            //         Grad2D = (m_Parts[i].LocalReferenceFrame().inverse() * (m_Sys.GetMesh().InvJacobian(m_Sys.GetSource()) * Grad2D)).eval();
             //         m_Parts[i].MoveUntilEdge(Grad2D.normalized(), d, m_Sys.GetMesh());
             //         d = 0.0;
             //     }
@@ -112,8 +113,8 @@ void ifs::Simulation3D::ApplySteps(int NSteps)
             //     Grad = (PolProj * Grad).eval();
             //     // 3D -> canonical 2D
             //     Grad = (m_Sys.GetMesh().InvJacobian(m_Parts[i].GetTriangle()) * Grad).eval();
-            //     Eigen::Vector2d Grad2D = Grad.segment<2>(0);
-            //     d -= m_Parts[i].MoveUntilEdge(-Grad2D, d, m_Sys.GetMesh());
+            //     Grad = (m_Parts[i].LocalReferenceFrame().inverse() * Grad).eval();
+            //     d -= m_Parts[i].MoveUntilEdge(-Grad.normalized(), d, m_Sys.GetMesh());
             // }
         }
     }

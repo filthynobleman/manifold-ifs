@@ -10,6 +10,7 @@
 #pragma once
 
 #include <ifs/3d/mesh.hpp>
+#include <ifs/3d/expuv.hpp>
 
 
 namespace ifs
@@ -25,9 +26,6 @@ private:
     // Position in barycentric coordinates
     Eigen::Vector3d m_Pos;
 
-    // Local reference frame for directions
-    Eigen::Matrix3d m_LRF;
-
 public:
     Particle(int TriIdx, 
              const ifs::Mesh& M);
@@ -41,14 +39,11 @@ public:
 
     const Eigen::Vector3d& Position() const;
     Eigen::Vector3d Position3D(const ifs::Mesh& M) const;
-    const Eigen::Matrix3d& LocalReferenceFrame() const;
 
-    double MoveUntilEdge(const Eigen::Vector3d& Dir,
-                         double Distance,
-                         const ifs::Mesh& M);
-    void Move(const Eigen::Vector3d& Dir,
-              double Distance,
-              const ifs::Mesh& M);
+    double MoveUntilEdge(double Distance,
+                         const ifs::ExpMapUV& Map);
+    void Move(double Distance,
+              const ifs::ExpMapUV& Map);
 };
 
 

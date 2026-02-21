@@ -39,6 +39,7 @@ endif()
 add_library(IFS_3D STATIC   "${CMAKE_SOURCE_DIR}/src/3d/mesh.cpp"
                             "${CMAKE_SOURCE_DIR}/src/3d/particle.cpp"
                             "${CMAKE_SOURCE_DIR}/src/3d/ifs3d.cpp"
+                            "${CMAKE_SOURCE_DIR}/src/3d/expuv.cpp"
                             "${CMAKE_SOURCE_DIR}/src/3d/simulation3d.cpp")
 set_target_properties(IFS_3D PROPERTIES CXX_STANDARD 17)
 if (OpenMP_FOUND)

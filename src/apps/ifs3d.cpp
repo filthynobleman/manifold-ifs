@@ -19,13 +19,43 @@
 int main(int argc, const char* const argv[])
 {
 
-    ifs::Mesh M("../samples/meshes/pocket.obj");
-    ifs::IFS3D Sys(M, 11231);
-    int n = 3;
-    Sys.SetDisplacers(n);
+    // ifs::Mesh M("../samples/meshes/pocket.obj");
+    // Eigen::VectorXi Attractors(3);
+    // Attractors[0] = 11798;
+    // Attractors[1] = 4949;
+    // Attractors[2] = 675;
+    // ifs::IFS3D Sys(M, 11231, Attractors);
+    // int n = 3;
 
-    ifs::Simulation3D Sim(Sys, 100);
-    Sim.ApplySteps(10);
+    // ifs::Simulation3D Sim(Sys, 100000);
+    // try
+    // {
+    //     Sim.ApplySteps(10000);
+    // }
+    // catch(std::exception& e)
+    // {
+    //     std::cerr << e.what() << std::endl;
+    // }
+
+    // ifs::WritePointCloud("./sierpinski3d.obj", Sim.GetPositions());
+
+    ifs::Mesh M("../samples/meshes/icosphere.obj");
+    Eigen::VectorXi Attractors(3);
+    Attractors[0] = 9294;
+    Attractors[1] = 4228;
+    Attractors[2] = 14599;
+    ifs::IFS3D Sys(M, 4877, Attractors);
+    int n = 3;
+
+    ifs::Simulation3D Sim(Sys, 100000);
+    try
+    {
+        Sim.ApplySteps(1000);
+    }
+    catch(std::exception& e)
+    {
+        std::cerr << e.what() << std::endl;
+    }
 
     ifs::WritePointCloud("./sierpinski3d.obj", Sim.GetPositions());
 

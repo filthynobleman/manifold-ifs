@@ -1,14 +1,9 @@
 {
-    "attraction_factor" : 0.333333,
+    "attraction_factor" : 0.5,
     "displacements" : [
-        [0, 0],
-        [1, 0],
-        [2, 0],
-        [0, 1],
-        [2, 1],
         [0, 2],
-        [1, 2],
-        [2, 2]
+        [-1, 0.3],
+        [1, 0]
     ],
     "particles" : 4000000,
     "iterations" : 1000,

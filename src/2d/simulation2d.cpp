@@ -51,8 +51,8 @@ void ifs::Simulation2D::ApplySteps(int NumSteps)
         for (int k = 0; k < NumSteps; ++k)
         {
             m_States[i] = ifs::RandHash(m_States[i]);
-            m_Pos.row(i) += m_Sys.GetDisplacer(m_States[i] % m_Sys.NumDisplacers());
             m_Pos.row(i) *= m_Sys.GetAttraction();
+            m_Pos.row(i) += (1 - m_Sys.GetAttraction()) * m_Sys.GetDisplacer(m_States[i] % m_Sys.NumDisplacers());
         }
     }
 }

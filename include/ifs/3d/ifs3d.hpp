@@ -29,7 +29,8 @@ private:
 public:
     IFS3D(const ifs::Mesh& M,
           int Source,
-          const Eigen::VectorXi& Attractors);
+          int NumAttractors,
+          double Scale);
     IFS3D(const ifs::IFS3D& S);
     IFS3D(ifs::IFS3D&& S);
     ~IFS3D();

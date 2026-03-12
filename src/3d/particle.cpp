@@ -60,24 +60,44 @@ void ifs::Particle::Move(double Distance,
         Distance -= MoveUntilEdge(Distance, Map);
 }
 
+void ifs::Particle::Move(const Eigen::Vector2d &Dir, 
+                         double Distance, 
+                         const ifs::ExpMapUV &Map)
+{
+    while (Distance > 0.0)
+        Distance -= MoveUntilEdge(Dir, Distance, Map);
+}
+
 #include <iostream>
 
-double ifs::Particle::MoveUntilEdge(double Distance, 
-                                    const ifs::ExpMapUV& Map)
+double ifs::Particle::MoveUntilEdge(const Eigen::Vector2d &Dir, 
+                                    double Distance, 
+                                    const ifs::ExpMapUV &Map)
 {
     // Get position in UV space
     Eigen::Vector2d uv = Map.GetUV(GetTriangle(), Position());
     // Get direction of movement
-    Eigen::Vector2d g = -Map.GetGrad(GetTriangle(), Position());
+    Eigen::Vector2d g = Dir;
 
     // Convert direction to barycentric
-    uv += g;
-    Eigen::RowVector2d A = Map.GetUV(Map.GetMesh().Triangles(m_Tri, 0));
-    Eigen::RowVector2d B = Map.GetUV(Map.GetMesh().Triangles(m_Tri, 1));
-    Eigen::RowVector2d C = Map.GetUV(Map.GetMesh().Triangles(m_Tri, 2));
-    Eigen::RowVector3d L;
-    igl::barycentric_coordinates(uv.transpose().eval(), A, B, C, L);
-    Eigen::Vector3d gbar = L.transpose()  - m_Pos;
+    // uv += g;
+    // Eigen::RowVector2d A = Map.GetUV(Map.GetMesh().Triangles(m_Tri, 0));
+    // Eigen::RowVector2d B = Map.GetUV(Map.GetMesh().Triangles(m_Tri, 1));
+    // Eigen::RowVector2d C = Map.GetUV(Map.GetMesh().Triangles(m_Tri, 2));
+    // Eigen::RowVector3d L;
+    // igl::barycentric_coordinates(uv.transpose().eval(), A, B, C, L);
+    // Eigen::Vector3d gbar = L.transpose()  - m_Pos;
+    Eigen::Matrix3d A;
+    A.setOnes();
+    A.col(0).segment<2>(0) = Map.GetUV(Map.GetMesh().Triangles(GetTriangle(), 0));
+    A.col(1).segment<2>(0) = Map.GetUV(Map.GetMesh().Triangles(GetTriangle(), 1));
+    A.col(2).segment<2>(0) = Map.GetUV(Map.GetMesh().Triangles(GetTriangle(), 2));
+    Eigen::Vector3d gbar;
+    gbar.setZero();
+    gbar.segment<2>(0) = g;
+    gbar = A.colPivHouseholderQr().solve(gbar).eval();
+    double bd = gbar.sum();
+    gbar -= Eigen::Vector3d::Constant(bd / 3.0);
 
     // Find edge with closest intersection
     int e = -1;
@@ -86,17 +106,16 @@ double ifs::Particle::MoveUntilEdge(double Distance,
     Eigen::Vector3d t = -m_Pos.cwiseQuotient(gbar);
     for (int j = 0; j < 3; ++j)
     {
-        if (t[j] <= -1e-12)
-            continue;
-        if (t[j] > d)
-            continue;
         if (gbar[j] >= 0)
             continue;
+        t[j] = std::max(0.0, std::min(1 - 1e-9, t[j]));
+        if (t[j] > d)
+            continue;
         e = j;
-        d = std::abs(t[j]);
+        d = t[j];
     }
     // Ensure we have found something
-    if (e < 0 || d < 1e-12)
+    if (e < 0) // || d < 1e-12)
     {
         std::cerr << "Something went wrong." << std::endl;
         std::cerr << "  Triangle: " << GetTriangle() << std::endl;
@@ -125,6 +144,73 @@ double ifs::Particle::MoveUntilEdge(double Distance,
 
     // Return traveled distance
     return d;
+}
+
+double ifs::Particle::MoveUntilEdge(double Distance, 
+                                    const ifs::ExpMapUV& Map)
+{
+    Eigen::Vector2d g = -Map.GetGrad(GetTriangle(), Position());
+    return MoveUntilEdge(g, Distance, Map);
+    // // Get position in UV space
+    // Eigen::Vector2d uv = Map.GetUV(GetTriangle(), Position());
+    // // Get direction of movement
+    // Eigen::Vector2d g = -Map.GetGrad(GetTriangle(), Position());
+
+    // // Convert direction to barycentric
+    // uv += g;
+    // Eigen::RowVector2d A = Map.GetUV(Map.GetMesh().Triangles(m_Tri, 0));
+    // Eigen::RowVector2d B = Map.GetUV(Map.GetMesh().Triangles(m_Tri, 1));
+    // Eigen::RowVector2d C = Map.GetUV(Map.GetMesh().Triangles(m_Tri, 2));
+    // Eigen::RowVector3d L;
+    // igl::barycentric_coordinates(uv.transpose().eval(), A, B, C, L);
+    // Eigen::Vector3d gbar = L.transpose()  - m_Pos;
+
+    // // Find edge with closest intersection
+    // int e = -1;
+    // double d = std::numeric_limits<double>::infinity();
+    // // Pos + t * Dir = 0
+    // Eigen::Vector3d t = -m_Pos.cwiseQuotient(gbar);
+    // for (int j = 0; j < 3; ++j)
+    // {
+    //     if (t[j] <= -1e-12)
+    //         continue;
+    //     if (t[j] > d)
+    //         continue;
+    //     if (gbar[j] >= 0)
+    //         continue;
+    //     e = j;
+    //     d = std::abs(t[j]);
+    // }
+    // // Ensure we have found something
+    // if (e < 0 || d < 1e-12)
+    // {
+    //     std::cerr << "Something went wrong." << std::endl;
+    //     std::cerr << "  Triangle: " << GetTriangle() << std::endl;
+    //     std::cerr << gbar.transpose() << std::endl;
+    //     std::cerr << m_Pos.transpose() << std::endl;
+    //     throw std::runtime_error("Abort");
+    // }
+
+    // // Update position
+    // m_Pos += std::min(Distance, d) * gbar;
+
+    // // If we stay inside, return
+    // if (Distance < d)
+    //     return Distance;
+
+    // // Find barycentric in next triangle
+    // int ee = Map.GetMesh().EdgeCross(GetTriangle(), e);
+    // Eigen::Vector3d NewPos;
+    // NewPos[ee] = 0.0;
+    // NewPos[(ee + 1) % 3] = m_Pos[(e + 2) % 3];
+    // NewPos[(ee + 2) % 3] = m_Pos[(e + 1) % 3];
+    // m_Pos = NewPos;
+    // // Update triangle index
+    // int NextTri = Map.GetMesh().TriTriAdj(GetTriangle(), e);
+    // m_Tri = NextTri;
+
+    // // Return traveled distance
+    // return d;
 
 
     // uv -= Distance * g;

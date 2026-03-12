@@ -44,6 +44,12 @@ public:
                          const ifs::ExpMapUV& Map);
     void Move(double Distance,
               const ifs::ExpMapUV& Map);
+    double MoveUntilEdge(const Eigen::Vector2d& Dir,
+                         double Distance,
+                         const ifs::ExpMapUV& Map);
+    void Move(const Eigen::Vector2d& Dir,
+              double Distance,
+              const ifs::ExpMapUV& Map);
 };
 
 

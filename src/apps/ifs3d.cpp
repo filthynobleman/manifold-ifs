@@ -39,12 +39,50 @@ int main(int argc, const char* const argv[])
 
     // ifs::WritePointCloud("./sierpinski3d.obj", Sim.GetPositions());
 
-    ifs::Mesh M("../samples/meshes/icosphere.obj");
-    Eigen::VectorXi Attractors(3);
-    Attractors[0] = 9294;
-    Attractors[1] = 4228;
-    Attractors[2] = 14599;
-    ifs::IFS3D Sys(M, 4877, Attractors);
+    // ifs::Mesh M("../samples/meshes/icosphere.obj");
+    // Eigen::VectorXi Attractors(3);
+    // Attractors[0] = 9294;
+    // Attractors[1] = 4228;
+    // Attractors[2] = 14599;
+    // ifs::IFS3D Sys(M, 4877, Attractors);
+    // int n = 3;
+
+    // ifs::Simulation3D Sim(Sys, 100000);
+    // try
+    // {
+    //     Sim.ApplySteps(1000);
+    // }
+    // catch(std::exception& e)
+    // {
+    //     std::cerr << e.what() << std::endl;
+    // }
+
+    // ifs::WritePointCloud("./sierpinski3d.obj", Sim.GetPositions());
+
+    // ifs::Mesh M("../samples/meshes/icosphere.obj");
+    // Eigen::VectorXi Attractors(5);
+    // Attractors[0] = 3157;
+    // Attractors[1] = 3934;
+    // Attractors[2] = 8620;
+    // Attractors[3] = 13607;
+    // Attractors[4] = 4927;
+    // ifs::IFS3D Sys(M, 3862, 5, 1);
+    // int n = 3;
+
+    // ifs::Simulation3D Sim(Sys, 100000);
+    // try
+    // {
+    //     Sim.ApplySteps(1000);
+    // }
+    // catch(std::exception& e)
+    // {
+    //     std::cerr << e.what() << std::endl;
+    // }
+
+    // ifs::WritePointCloud("./sierpinski3d.obj", Sim.GetPositions());
+
+    ifs::Mesh M("../samples/meshes/cats.obj");
+    ifs::IFS3D Sys(M, 4000, 3, 3);
     int n = 3;
 
     ifs::Simulation3D Sim(Sys, 100000);
@@ -58,6 +96,22 @@ int main(int argc, const char* const argv[])
     }
 
     ifs::WritePointCloud("./sierpinski3d.obj", Sim.GetPositions());
+
+    // ifs::Mesh M("../samples/meshes/goyle.obj");
+    // ifs::IFS3D Sys(M, 622, 3, 1);
+    // int n = 3;
+
+    // ifs::Simulation3D Sim(Sys, 100000);
+    // try
+    // {
+    //     Sim.ApplySteps(1000);
+    // }
+    // catch(std::exception& e)
+    // {
+    //     std::cerr << e.what() << std::endl;
+    // }
+
+    // ifs::WritePointCloud("./sierpinski3d.obj", Sim.GetPositions());
 
     
 

@@ -8,6 +8,7 @@
  * @date        2026-02-04
  */
 #include <ifs/3d/ifs3d.hpp>
+#include <ifs/3d/particle.hpp>
 
 #include <ifs/utils/utils.hpp>
 #include <ifs/utils/io.hpp>
@@ -21,13 +22,35 @@
 
 ifs::IFS3D::IFS3D(const ifs::Mesh &M, 
                   int Source,
-                  const Eigen::VectorXi& Attractors)
+                  int NumAttractors,
+                  double Scale)
     : m_Mesh(M), m_Source(Source)
 {
-    m_Attractors.reserve(Attractors.rows());
-    for (int i = 0; i < Attractors.rows(); ++i)
-        m_Attractors.emplace_back(M, Attractors[i]);
-    m_Attract = 0.5;
+    ifs::ExpMapUV SrcMap(M, Source);
+    Eigen::VectorXi AttrFaces(NumAttractors);
+    Eigen::MatrixXd ROU(NumAttractors, 2);
+    for (int i = 0; i < ROU.rows(); ++i)
+    {
+        double t = (2.0 * M_PI * i) / ROU.rows();
+        ROU(i, 0) = std::cos(t);
+        ROU(i, 1) = std::sin(t);
+        ifs::Particle Pi(Source, M);
+        Pi.Move(ROU.row(i), Scale, SrcMap);
+        AttrFaces[i] = Pi.GetTriangle();
+    }
+
+    m_Attractors.reserve(AttrFaces.rows());
+    for (int i = 0; i < AttrFaces.rows(); ++i)
+        m_Attractors.emplace_back(M, AttrFaces[i]);
+    m_Attract = 1.0 / 3.0;
+    if (NumAttractors <= 3)
+        m_Attract = 0.5;
+
+
+    // m_Attractors.reserve(Attractors.rows());
+    // for (int i = 0; i < Attractors.rows(); ++i)
+    //     m_Attractors.emplace_back(M, Attractors[i]);
+    // m_Attract = 1.0 / 3.0;
 }
 
 ifs::IFS3D::IFS3D(const ifs::IFS3D &S)

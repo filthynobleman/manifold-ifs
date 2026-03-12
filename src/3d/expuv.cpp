@@ -34,6 +34,7 @@ ifs::ExpMapUV::ExpMapUV(const ifs::Mesh &M, int SourceTri)
     // Gradient to 2D
     G3D = (G3D * J.inverse()).eval();
     m_Grads = G3D.block(0, 0, M.NumVertices(), 2);
+    m_Grads.rowwise().normalize();
 
     // UV coordinates from polar
     m_UV.resize(M.NumVertices(), 2);

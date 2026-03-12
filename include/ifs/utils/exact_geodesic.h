@@ -3290,8 +3290,8 @@ IGL_INLINE void igl::exact_geodesic(
     Eigen::RowVector3d p1{  path[path.size() - 2].x(),
                             path[path.size() - 2].y(),
                             path[path.size() - 2].z() };
-	p1 = (p1 - p0).normalized();
-	G.row(i) = p1;
+	p1 -= p0;
+	G.row(i) = p1.stableNormalized();
   }
 }
 

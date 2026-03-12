@@ -56,10 +56,11 @@ void ifs::Simulation3D::ApplyStep() { ApplySteps(1); }
 
 void ifs::Simulation3D::ApplySteps(int NSteps)
 {
-    #pragma omp parallel for
-    for (int i = 0; i < m_Parts.size(); ++i)
+    for (int k = 0; k < NSteps; ++k)
     {
-        for (int k = 0; k < NSteps; ++k)
+        std::cout << k  << std::endl;
+        #pragma omp parallel for
+        for (int i = 0; i < m_Parts.size(); ++i)
         {
             // std::cout << "  " << i << std::endl;;
             // Get target attractor for this iteration

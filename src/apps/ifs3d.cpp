@@ -82,7 +82,7 @@ int main(int argc, const char* const argv[])
     // ifs::WritePointCloud("./sierpinski3d.obj", Sim.GetPositions());
 
     ifs::Mesh M("../samples/meshes/cats.obj");
-    ifs::IFS3D Sys(M, 4000, 3, 3);
+    ifs::IFS3D Sys(M, 4622, 5, 3);
     int n = 3;
 
     ifs::Simulation3D Sim(Sys, 100000);

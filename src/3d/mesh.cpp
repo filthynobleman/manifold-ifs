@@ -16,7 +16,8 @@
 
 ifs::Mesh::Mesh(const std::string &Filename)
 {
-    igl::readOBJ(Filename, m_V, m_T);
+    Eigen::MatrixXd _N, _TN;
+    igl::readOBJ(Filename, m_V, m_UV, _N, m_T, m_TUV, _TN);
     Init();
 }
 
@@ -25,6 +26,8 @@ ifs::Mesh::Mesh(const ifs::Mesh &M)
     m_V = M.m_V;
     m_T = M.m_T;
     m_N = M.m_N;
+    m_UV = M.m_UV;
+    m_TUV = M.m_TUV;
     m_J = M.m_J;
     m_iJ = M.m_iJ;
     m_T2T = M.m_T2T;
@@ -38,6 +41,8 @@ ifs::Mesh::Mesh(ifs::Mesh &&M)
     m_V = std::move(M.m_V);
     m_T = std::move(M.m_T);
     m_N = std::move(M.m_N);
+    m_UV = std::move(M.m_UV);
+    m_TUV = std::move(M.m_TUV);
     m_J = std::move(M.m_J);
     m_iJ = std::move(M.m_iJ);
     m_T2T = std::move(M.m_T2T);
@@ -51,6 +56,8 @@ ifs::Mesh& ifs::Mesh::operator=(const ifs::Mesh &M)
     m_V = M.m_V;
     m_T = M.m_T;
     m_N = M.m_N;
+    m_UV = M.m_UV;
+    m_TUV = M.m_TUV;
     m_J = M.m_J;
     m_iJ = M.m_iJ;
     m_T2T = M.m_T2T;
@@ -66,6 +73,8 @@ ifs::Mesh& ifs::Mesh::operator=(ifs::Mesh &&M)
     m_V = std::move(M.m_V);
     m_T = std::move(M.m_T);
     m_N = std::move(M.m_N);
+    m_UV = std::move(M.m_UV);
+    m_TUV = std::move(M.m_TUV);
     m_J = std::move(M.m_J);
     m_iJ = std::move(M.m_iJ);
     m_T2T = std::move(M.m_T2T);
@@ -88,6 +97,11 @@ int ifs::Mesh::Triangles(int i, int j) const { return m_T(i, j); }
 Eigen::Vector3i ifs::Mesh::Triangle(int i) const { return m_T.row(i); }
 const Eigen::MatrixXd &ifs::Mesh::Normals() const { return m_N; }
 Eigen::Vector3d ifs::Mesh::Normal(int i) const { return m_N.row(i); }
+const Eigen::MatrixXd &ifs::Mesh::UVCoords() const { return m_UV; }
+Eigen::Vector2d ifs::Mesh::UVCoord(int i) const { return m_UV.row(i); }
+const Eigen::MatrixXi &ifs::Mesh::UVTris() const { return m_TUV; }
+int ifs::Mesh::UVTris(int i, int j) const { return m_TUV(i, j); }
+Eigen::Vector3i ifs::Mesh::UVTri(int i) const { return m_TUV.row(i); }
 const Eigen::Matrix3d &ifs::Mesh::Jacobian(int i) const { return m_J[i]; }
 const Eigen::Matrix3d &ifs::Mesh::InvJacobian(int i) const { return m_iJ[i]; }
 const Eigen::MatrixXi &ifs::Mesh::TriTriAdj() const { return m_T2T; }

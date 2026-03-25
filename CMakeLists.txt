@@ -23,6 +23,7 @@ include_directories("${CMAKE_SOURCE_DIR}/include")
 
 # Project libraries
 add_library(IFS_UTILS STATIC    "${CMAKE_SOURCE_DIR}/src/utils/image.cpp"
+                                "${CMAKE_SOURCE_DIR}/src/utils/baker.cpp"
                                 "${CMAKE_SOURCE_DIR}/src/utils/io.cpp")
 set_target_properties(IFS_UTILS PROPERTIES CXX_STANDARD 17)
 if (OpenMP_FOUND)

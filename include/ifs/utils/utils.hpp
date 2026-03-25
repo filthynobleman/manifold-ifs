@@ -40,4 +40,13 @@ inline unsigned int RandHash(unsigned int State)
     return State;
 }
 
+enum SimulationType
+{
+    // At every iteration, a random attractor is chosen
+    REGULAR,
+
+    // At every iteration, a random attractor different from the previous one is chosen
+    NO_DUPLICATE
+};
+
 }

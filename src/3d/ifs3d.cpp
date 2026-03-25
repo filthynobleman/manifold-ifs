@@ -23,7 +23,8 @@
 ifs::IFS3D::IFS3D(const ifs::Mesh &M, 
                   int Source,
                   int NumAttractors,
-                  double Scale)
+                  double Scale,
+                  double AttrFac)
     : m_Mesh(M), m_Source(Source)
 {
     ifs::ExpMapUV SrcMap(M, Source);
@@ -42,9 +43,7 @@ ifs::IFS3D::IFS3D(const ifs::Mesh &M,
     m_Attractors.reserve(AttrFaces.rows());
     for (int i = 0; i < AttrFaces.rows(); ++i)
         m_Attractors.emplace_back(M, AttrFaces[i]);
-    m_Attract = 1.0 / 3.0;
-    if (NumAttractors <= 3)
-        m_Attract = 0.5;
+    m_Attract = AttrFac;
 
 
     // m_Attractors.reserve(Attractors.rows());

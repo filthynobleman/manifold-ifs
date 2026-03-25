@@ -14,8 +14,9 @@
 
 ifs::Simulation3D::Simulation3D(const ifs::IFS3D &Sys, 
                                 int NumParticles,
+                                ifs::SimulationType SimType,
                                 int Seed)
-    : m_Sys(Sys)
+    : m_Sys(Sys), m_SimType(SimType)
 {
     m_Parts.reserve(NumParticles);
     for (int i = 0; i < NumParticles; ++i)
@@ -25,14 +26,14 @@ ifs::Simulation3D::Simulation3D(const ifs::IFS3D &Sys,
 }
 
 ifs::Simulation3D::Simulation3D(const ifs::Simulation3D &Sim)
-    : m_Sys(Sim.m_Sys)
+    : m_Sys(Sim.m_Sys), m_SimType(Sim.m_SimType)
 {
     m_Parts = Sim.m_Parts;
     m_States = Sim.m_States;
 }
 
 ifs::Simulation3D::Simulation3D(ifs::Simulation3D &&Sim)
-    : m_Sys(Sim.m_Sys)
+    : m_Sys(Sim.m_Sys), m_SimType(Sim.m_SimType)
 {
     m_Parts = std::move(Sim.m_Parts);
     m_States = std::move(Sim.m_States);
@@ -50,6 +51,15 @@ Eigen::MatrixXd ifs::Simulation3D::GetPositions() const
     return Pos;
 }
 
+Eigen::VectorXi ifs::Simulation3D::GetTriangles() const
+{
+    Eigen::VectorXi Tris(m_Parts.size());
+    #pragma omp parallel for
+    for (int i = 0; i < m_Parts.size(); ++i)
+        Tris[i] = m_Parts[i].GetTriangle();
+    return Tris;
+}
+
 void ifs::Simulation3D::ApplyStep() { ApplySteps(1); }
 
 #include <iostream>
@@ -64,8 +74,21 @@ void ifs::Simulation3D::ApplySteps(int NSteps)
         {
             // std::cout << "  " << i << std::endl;;
             // Get target attractor for this iteration
-            m_States[i] = ifs::RandHash(m_States[i]);
-            int Attr = m_States[i] % m_Sys.NumAttractors();
+            int PrevAttr = m_States[i] % m_Sys.NumAttractors();
+            int Attr = PrevAttr;
+            if (m_SimType == ifs::SimulationType::REGULAR)
+            {
+                m_States[i] = ifs::RandHash(m_States[i]);
+                Attr = m_States[i] % m_Sys.NumAttractors();
+            }
+            else
+            {
+                while (PrevAttr == Attr)
+                {
+                    m_States[i] = ifs::RandHash(m_States[i]);
+                    Attr = m_States[i] % m_Sys.NumAttractors();
+                }
+            }
 
             // Current distance from attractor
             double CurD = m_Sys.GetAttractor(Attr).GetDistance(m_Parts[i].GetTriangle(), m_Parts[i].Position());

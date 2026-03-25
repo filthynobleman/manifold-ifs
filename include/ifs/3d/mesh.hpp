@@ -27,6 +27,12 @@ private:
     // Normals
     Eigen::MatrixXd m_N;
 
+    // UV vertices
+    Eigen::MatrixXd m_UV;
+
+    // UV triangles
+    Eigen::MatrixXi m_TUV;
+
     // Baryc -> 3D
     std::vector<Eigen::Matrix3d> m_J;
 
@@ -65,6 +71,11 @@ public:
     Eigen::Vector3i Triangle(int i) const;
     const Eigen::MatrixXd& Normals() const;
     Eigen::Vector3d Normal(int i) const;
+    const Eigen::MatrixXd& UVCoords() const;
+    Eigen::Vector2d UVCoord(int i) const;
+    const Eigen::MatrixXi& UVTris() const;
+    int UVTris(int i, int j) const;
+    Eigen::Vector3i UVTri(int i) const;
 
     const Eigen::VectorXd& Areas() const;
     double Area(int i) const;

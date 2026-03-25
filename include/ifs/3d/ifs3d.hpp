@@ -30,7 +30,8 @@ public:
     IFS3D(const ifs::Mesh& M,
           int Source,
           int NumAttractors,
-          double Scale);
+          double Scale,
+          double AttrFac);
     IFS3D(const ifs::IFS3D& S);
     IFS3D(ifs::IFS3D&& S);
     ~IFS3D();

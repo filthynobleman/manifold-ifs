@@ -11,6 +11,7 @@
 
 #include <ifs/2d/ifs2d.hpp>
 #include <ifs/utils/image.hpp>
+#include <ifs/utils/utils.hpp>
 
 namespace ifs
 {
@@ -21,10 +22,12 @@ private:
     const ifs::IFS2D& m_Sys;
     Eigen::MatrixXd m_Pos;
     Eigen::Vector<unsigned int, Eigen::Dynamic> m_States;
+    ifs::SimulationType m_SimType;
 
 public:
     Simulation2D(const ifs::IFS2D& System,
                  int NumParticles,
+                 ifs::SimulationType SimType,
                  int Seed = 0);
     Simulation2D(const ifs::Simulation2D& Sim);
     Simulation2D(ifs::Simulation2D&& Sim);

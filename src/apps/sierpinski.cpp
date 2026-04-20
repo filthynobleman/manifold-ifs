@@ -89,7 +89,7 @@ int main(int argc, const char* const argv[])
     std::cout << "System initialized." << std::endl;
 
     // Create simulation
-    ifs::Simulation2D Sim(System, CLIArgs.NumParticles);
+    ifs::Simulation2D Sim(System, CLIArgs.NumParticles, ifs::SimulationType::REGULAR);
     std::cout << "Simulation initialized." << std::endl;
 
     // Simulate

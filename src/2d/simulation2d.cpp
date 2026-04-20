@@ -13,22 +13,23 @@
 
 ifs::Simulation2D::Simulation2D(const ifs::IFS2D &System, 
                                 int NumParticles, 
+                                ifs::SimulationType SimType,
                                 int Seed)
-    : m_Sys(System)
+    : m_Sys(System), m_SimType(SimType)
 {
     m_Pos.setZero(NumParticles, 2);
     m_States.setLinSpaced(NumParticles, Seed, Seed + NumParticles - 1);
 }
 
 ifs::Simulation2D::Simulation2D(const ifs::Simulation2D &Sim)
-    : m_Sys(Sim.m_Sys)
+    : m_Sys(Sim.m_Sys), m_SimType(Sim.m_SimType)
 {
     m_Pos = Sim.m_Pos;
     m_States = Sim.m_States;
 }
 
 ifs::Simulation2D::Simulation2D(ifs::Simulation2D &&Sim)
-    : m_Sys(Sim.m_Sys)
+    : m_Sys(Sim.m_Sys), m_SimType(Sim.m_SimType)
 {
     m_Pos = std::move(Sim.m_Pos);
     m_States = std::move(Sim.m_States);
@@ -50,9 +51,33 @@ void ifs::Simulation2D::ApplySteps(int NumSteps)
     {
         for (int k = 0; k < NumSteps; ++k)
         {
-            m_States[i] = ifs::RandHash(m_States[i]);
+            int PrevAttr = m_States[i]  % m_Sys.NumDisplacers();
+            unsigned int State = m_States[i];
+            int Attr = PrevAttr;
+            if (m_SimType == ifs::SimulationType::NO_DUPLICATE && k > 0)
+            {
+                do
+                {
+                    State = ifs::RandHash(State);
+                    Attr = State % m_Sys.NumDisplacers();
+                } while (Attr == PrevAttr);
+            }
+            else if (m_SimType == ifs::SimulationType::AVOID_OPPOSITE && k > 0)
+            {
+                do
+                {
+                    State = ifs::RandHash(State);
+                    Attr = State % m_Sys.NumDisplacers();
+                } while ((Attr + m_Sys.NumDisplacers() / 2) % m_Sys.NumDisplacers() == PrevAttr);
+            }
+            else
+            {
+                State = ifs::RandHash(State);
+                Attr = State % m_Sys.NumDisplacers();
+            }
+            m_States[i] = State;
             m_Pos.row(i) *= m_Sys.GetAttraction();
-            m_Pos.row(i) += (1 - m_Sys.GetAttraction()) * m_Sys.GetDisplacer(m_States[i] % m_Sys.NumDisplacers());
+            m_Pos.row(i) += (1 - m_Sys.GetAttraction()) * m_Sys.GetDisplacer(Attr);
         }
     }
 }

@@ -23,7 +23,7 @@ class Simulation3D
 private:
     const ifs::IFS3D& m_Sys;
     std::vector<ifs::Particle> m_Parts;
-    Eigen::Vector<unsigned int, Eigen::Dynamic> m_States;
+    std::vector<Eigen::Vector<unsigned int, Eigen::Dynamic>> m_States;
     ifs::SimulationType m_SimType;
 
 public:
@@ -36,6 +36,7 @@ public:
     ~Simulation3D();
 
     Eigen::MatrixXd GetPositions() const;
+    Eigen::MatrixXd GetBaryCoords() const;
     Eigen::VectorXi GetTriangles() const;
 
     void ApplyStep();

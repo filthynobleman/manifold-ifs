@@ -1,0 +1,14 @@
+{
+    "attraction_factor" : 0.5,
+    "displacements" : [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1]
+    ],
+    "particles" : 2000000,
+    "iterations" : 1000,
+    "resolution" : 1024,
+    "simulation_type" : "avoid_opposite",
+    "output": "./bird-2d.png"
+}

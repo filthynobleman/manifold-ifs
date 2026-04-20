@@ -1,7 +1,7 @@
 {
     "input_mesh": "../samples/meshes/icosphere.obj",
     
-    "num_parts": 100000,
+    "num_parts": 1000000,
     "num_iters": 1000,
 
     "source_tri": 4877,
@@ -11,7 +11,7 @@
 
     "simulation_type": "regular",
 
-    "output_file": "./icosphere-triangle.png",
-    "output_resolution": 4096,
+    "output_file": ["./icosphere-triangle-2048.png", "./icosphere-triangle-4096.png"],
+    "output_resolution": [2048, 4096],
     "decay": 5e-3
 }

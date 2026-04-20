@@ -77,9 +77,13 @@ int main(int argc, const char* const argv[])
             SimType = ifs::SimulationType::REGULAR;
         else if (SimTypeStr == "no_duplicate")
             SimType = ifs::SimulationType::NO_DUPLICATE;
+        else if (SimTypeStr == "avoid_neighbor")
+            SimType = ifs::SimulationType::AVOID_NEIGHBOR;
+        else if (SimTypeStr == "avoid_opposite")
+            SimType = ifs::SimulationType::AVOID_OPPOSITE;
         else
         {
-            std::cerr << "JSOPN file specifies an invalid simulation type." << std::endl;
+            std::cerr << "JSON file specifies an invalid simulation type." << std::endl;
             return EXIT_FAILURE;
         }
     }
@@ -89,10 +93,28 @@ int main(int argc, const char* const argv[])
         std::cerr << "JSON file does not specify the output filename." << std::endl;
         return EXIT_FAILURE;
     }
-    std::string OutFile = j["output_file"];
-    size_t OutRes = 4096;
+    std::vector<std::string> OutFile;
+    if (!j["output_file"].is_array())
+        OutFile.emplace_back(j["output_file"]);
+    else
+        OutFile = j["output_file"];
+    std::vector<size_t> OutRes = { 4096 };
     if (j.contains("output_resolution"))
-        OutRes = j["output_resolution"];
+    {
+        if (!j["output_resolution"].is_array())
+            OutRes[0] = j["output_resolution"];
+        else
+        {
+            OutRes.clear();
+            for (int i = 0; i < j["output_resolution"].size(); ++i)
+                OutRes.emplace_back(j["output_resolution"][i]);
+        }
+    }
+    if (OutFile.size() != OutRes.size())
+    {
+        std::cerr << "The number of output files does not match the number of output resolutions." << std::endl;
+        return EXIT_FAILURE;
+    }
     double Decay = 1e-2;
     if (j.contains("decay"))
         Decay = j["decay"];
@@ -127,7 +149,8 @@ int main(int argc, const char* const argv[])
     }
 
 
-    ifs::BakeSimulationTexture(M, Sim, Decay * Scale, OutRes).Export(OutFile);
+    for (int i = 0; i < OutFile.size(); ++i)
+        ifs::BakeSimulationTexture(M, Sim, Decay * Scale, OutRes[i]).Export(OutFile[i]);
 
 
 

@@ -1,0 +1,15 @@
+{
+    "attraction_factor" : 0.4,
+    "directions" : [
+        90,
+        162,
+        232,
+        306,
+        18
+    ],
+    "particles" : 2000000,
+    "iterations" : 1000,
+    "resolution" : 1024,
+    "simulation_type" : "no_duplicate",
+    "output": "./pocket-2d.png"
+}

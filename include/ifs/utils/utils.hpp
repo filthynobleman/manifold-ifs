@@ -46,7 +46,15 @@ enum SimulationType
     REGULAR,
 
     // At every iteration, a random attractor different from the previous one is chosen
-    NO_DUPLICATE
+    NO_DUPLICATE,
+
+    // At every iteration, if the same attractor has been chosen twice in a row,
+    // its neighbors are not selectable
+    AVOID_NEIGHBOR,
+
+    // At every iteration, avoid chosing the attractor in the oppposite
+    // direction from the last chosen attractor (only for even number of attractors)
+    AVOID_OPPOSITE
 };
 
 }

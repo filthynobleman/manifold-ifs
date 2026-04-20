@@ -25,6 +25,7 @@ struct {
     int ImgSize = 1024;
     int NumParticles = 10000;
     int NumIterations = 100;
+    ifs::SimulationType SimType;
 } JSONArgs;
 
 
@@ -99,6 +100,28 @@ void ParseArgs(const std::string& Filename,
         }
     }
 
+    JSONArgs.SimType = ifs::SimulationType::REGULAR;
+    if (j.contains("simulation_type"))
+    {
+        std::string SimTypeStr = j["simulation_type"];
+        std::transform(SimTypeStr.begin(), 
+                       SimTypeStr.end(), 
+                       SimTypeStr.begin(), 
+                       [] (char c) { return (char)std::tolower((int)c); });
+        if (SimTypeStr == "regular")
+            JSONArgs.SimType = ifs::SimulationType::REGULAR;
+        else if (SimTypeStr == "no_duplicate")
+            JSONArgs.SimType = ifs::SimulationType::NO_DUPLICATE;
+        else if (SimTypeStr == "avoid_opposite")
+            JSONArgs.SimType = ifs::SimulationType::AVOID_OPPOSITE;
+        else
+        {
+            std::stringstream ss;
+            ss << "JSON file specifies an invalid simulation type.";
+            throw std::runtime_error(ss.str());
+        }
+    }
+
     if (j.contains("output"))
         JSONArgs.OutFile = j["output"];
     else
@@ -158,7 +181,7 @@ int main(int argc, const char* const argv[])
     std::cout << "System initialized." << std::endl;
 
     // Create simulation
-    ifs::Simulation2D Sim(System, JSONArgs.NumParticles);
+    ifs::Simulation2D Sim(System, JSONArgs.NumParticles, JSONArgs.SimType);
     std::cout << "Simulation initialized." << std::endl;
 
     // Simulate

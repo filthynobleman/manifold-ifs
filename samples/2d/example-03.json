@@ -10,7 +10,8 @@
         [ 0,  1],
         [ 1,  1]
     ],
-    "particles" : 4000000,
+    "particles" : 2000000,
     "iterations" : 1000,
-    "resolution" : 2048
+    "resolution" : 1024,
+    "output": "./sierpinski-carpet.png"
 }

@@ -1,0 +1,17 @@
+{
+    "input_mesh": "../samples/meshes/icosphere.obj",
+    
+    "num_parts": 1000000,
+    "num_iters": 1000,
+
+    "source_tri": 4877,
+    "num_attractors": 5,
+    "attraction_factor": 0.382,
+    "pattern_scale": 1,
+
+    "simulation_type": "no_duplicate",
+
+    "output_file": ["./icosphere-pentagon-2048.png", "./icosphere-pentagon-4096.png"],
+    "output_resolution": [2048, 4096],
+    "decay": 5e-3
+}

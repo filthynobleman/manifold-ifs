@@ -119,22 +119,6 @@ int main(int argc, const char* const argv[])
     if (j.contains("decay"))
         Decay = j["decay"];
 
-    // ifs::Mesh M("../samples/meshes/pocket.obj");
-    // ifs::IFS3D Sys(M, 11231, 3, ?, 1/3);
-
-    // ifs::Mesh M("../samples/meshes/icosphere.obj");
-    // ifs::IFS3D Sys(M, 4877, 3, *, 1/3);
-
-    // ifs::Mesh M("../samples/meshes/icosphere.obj");
-    // ifs::IFS3D Sys(M, 3862, 5, *, 1/3);
-
-    // ifs::Mesh M("../samples/meshes/cats.obj");
-    // ifs::IFS3D Sys(M, 4622, 5, 3);
-    // int n = 3;
-
-    // ifs::Mesh M("../samples/meshes/goyle.obj");
-    // ifs::IFS3D Sys(M, 622, 3, 1);
-
     ifs::Mesh M(MeshFile);
     ifs::IFS3D Sys(M, SrcTri, NVerts, Scale, AttrFac);
 

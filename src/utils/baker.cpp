@@ -9,6 +9,12 @@
  */
 #include <ifs/utils/baker.hpp>
 
+#ifdef IFS_HAS_OPENCL
+#include "../gpu/device3d.hpp"
+#else
+namespace ifs { namespace gpu { class TexDevice {}; } }
+#endif
+
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -30,14 +36,61 @@ ifs::TextureAccumulator::TextureAccumulator(const ifs::Mesh &M,
     }
 }
 
+ifs::TextureAccumulator::TextureAccumulator(const TextureAccumulator& A)
+    : m_Mesh(A.m_Mesh), m_Sizes(A.m_Sizes), m_PixUV(A.m_PixUV)
+{
+    A.SyncHost();
+    m_Buffers = A.m_Buffers;
+}
+
+ifs::TextureAccumulator::TextureAccumulator(TextureAccumulator&& A) noexcept = default;
+
+ifs::TextureAccumulator::~TextureAccumulator() = default;
+
+void ifs::TextureAccumulator::SyncHost() const
+{
+    if (m_HostValid)
+        return;
+#ifdef IFS_HAS_OPENCL
+    m_Device->Download(m_Buffers);
+#endif
+    m_HostValid = true;
+}
+
 void ifs::TextureAccumulator::Clear()
 {
     for (auto& B : m_Buffers)
         std::fill(B.begin(), B.end(), (unsigned char)0);
+    m_HostValid = true;
+#ifdef IFS_HAS_OPENCL
+    if (m_Device)
+    {
+        for (auto& B : m_Device->Buf)
+            B.Fill(m_Device->C, 0);
+        m_DeviceValid = true;
+    }
+#endif
 }
 
 void ifs::TextureAccumulator::Splat(const ifs::Simulation3D &Sim)
 {
+#ifdef IFS_HAS_OPENCL
+    if (Sim.Device() != nullptr)
+    {
+        if (!m_Device)
+            m_Device = std::make_unique<ifs::gpu::TexDevice>(Sim.Device()->C, m_Mesh.UVTris(), m_PixUV, m_Sizes);
+        if (!m_DeviceValid)
+            m_Device->Upload(m_Buffers);   // the host copy is current here
+        m_Device->Splat(*Sim.Device(), m_Sizes);
+        m_DeviceValid = true;
+        m_HostValid = false;
+        return;
+    }
+#endif
+    SyncHost();
+    Sim.SyncHost();
+    m_DeviceValid = false;
+
     const Eigen::MatrixXi& TUV = m_Mesh.UVTris();
     const int N = Sim.NumParticles();
     for (size_t r = 0; r < m_Sizes.size(); ++r)
@@ -66,6 +119,7 @@ void ifs::TextureAccumulator::Splat(const ifs::Simulation3D &Sim)
 
 ifs::Image ifs::TextureAccumulator::GetImage(size_t i) const
 {
+    SyncHost();
     const int Size = (int)m_Sizes[i];
     ifs::Image Img(Size, Size, 1);
     const std::vector<unsigned char>& Buf = m_Buffers[i];

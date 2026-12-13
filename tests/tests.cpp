@@ -2,12 +2,14 @@
  * @file        tests.cpp
  *
  * @brief       Self-contained test suite (no external framework), driven by CTest.
- *              Usage: IFSTests <mesh|geodesics|walk|traversal|image|config|points|all>
+ *              Usage: IFSTests <mesh|geodesics|walk|traversal|image|config|points|gpu|all>
  *
  * @author      Filippo Maggioli (maggioli.filippo@gmail.com)
  *
  * @date        2026-12-13
  */
+#include <ifs/2d/ifs2d.hpp>
+#include <ifs/2d/simulation2d.hpp>
 #include <ifs/3d/config3d.hpp>
 #include <ifs/3d/mesh.hpp>
 #include <ifs/3d/pointcloud.hpp>
@@ -16,6 +18,7 @@
 #include <ifs/3d/particle.hpp>
 #include <ifs/3d/ifs3d.hpp>
 #include <ifs/3d/simulation3d.hpp>
+#include <ifs/gpu/opencl.hpp>
 #include <ifs/utils/baker.hpp>
 #include <ifs/utils/image.hpp>
 #include <ifs/utils/utils.hpp>
@@ -494,6 +497,122 @@ void TestPointCloud()
     CHECK(Threw, "a configuration without outputs must be reported");
 }
 
+// The OpenCL backend reproduces the CPU simulation (same random choices) and textures
+void TestGPU()
+{
+    // Backend selection works with or without OpenCL
+    CHECK(ifs::ParseBackend("GPU") == ifs::Backend::OPENCL && ifs::ParseBackend("auto") == ifs::Backend::AUTO,
+          "backend names");
+    CHECK(ifs::gpu::Resolve(ifs::Backend::CPU) == ifs::Backend::CPU, "the CPU backend is always available");
+    ifs::Backend Auto = ifs::gpu::Resolve(ifs::Backend::AUTO);
+    CHECK(Auto == ifs::Backend::CPU || Auto == ifs::Backend::OPENCL, "automatic backend selection");
+    bool Available = true;
+    try { ifs::gpu::Resolve(ifs::Backend::OPENCL); }
+    catch (const std::exception& e)
+    {
+        Available = false;
+        std::cout << "  OpenCL unavailable (" << e.what() << "): GPU checks skipped." << std::endl;
+    }
+    if (!Available)
+        return;
+    std::cout << "  device: " << ifs::gpu::DeviceDescription() << std::endl;
+
+    // 3D: every simulation type, with textures and host reads interleaved with device steps
+    ifs::Mesh M(Sample("pocket.obj"));
+    ifs::IFS3D Sys4(M, 12524, 4, 2.0, 0.382, ifs::GeodesicMethod::FAST_MARCHING);
+    ifs::IFS3D Sys5(M, 12524, 5, 2.0, 0.382, ifs::GeodesicMethod::FAST_MARCHING);
+    const ifs::SimulationType Types[] = { ifs::SimulationType::REGULAR, ifs::SimulationType::NO_DUPLICATE,
+                                          ifs::SimulationType::AVOID_NEIGHBOR, ifs::SimulationType::AVOID_OPPOSITE };
+    const int N = 20000;
+    for (ifs::SimulationType T : Types)
+    {
+        const ifs::IFS3D& Sys = (T == ifs::SimulationType::AVOID_OPPOSITE) ? Sys4 : Sys5;
+        ifs::Simulation3D Cpu(Sys, N, T, 7, ifs::Backend::CPU);
+        ifs::Simulation3D Gpu(Sys, N, T, 7, ifs::Backend::OPENCL);
+        CHECK(Gpu.GetBackend() == ifs::Backend::OPENCL, "explicit OpenCL backend");
+        ifs::TextureAccumulator AccC(M, { 256, 1024 }), AccG(M, { 256, 1024 });
+        auto T0 = std::chrono::steady_clock::now();
+        Cpu.ApplySteps(10);
+        double TC = Seconds(T0);
+        T0 = std::chrono::steady_clock::now();
+        Gpu.ApplySteps(10);
+        (void)Gpu.GetParticle(0);                           // forces a download
+        double TG = Seconds(T0);
+        for (int k = 0; k < 30; ++k)
+        {
+            Cpu.ApplyStep();
+            Gpu.ApplyStep();
+            AccC.Splat(Cpu);
+            AccG.Splat(Gpu);
+            if (k == 10)
+            {
+                // Clearing and reading in the middle keeps both copies consistent
+                AccC.Clear();
+                AccG.Clear();
+                (void)AccG.GetBuffer(0);
+            }
+        }
+        ifs::TextureAccumulator Copy = AccG;                // host copy of device textures
+
+        double MaxErr = 0.0;
+        int DiffTri = 0;
+        for (int i = 0; i < N; ++i)
+        {
+            const ifs::Particle& A = Cpu.GetParticle(i);
+            const ifs::Particle& B = Gpu.GetParticle(i);
+            if (A.GetTriangle() != B.GetTriangle())
+                ++DiffTri;
+            else
+                MaxErr = std::max(MaxErr, (A.Position() - B.Position()).cwiseAbs().maxCoeff());
+        }
+        long long DiffPix = 0;
+        for (size_t r = 0; r < AccC.NumTextures(); ++r)
+            for (size_t p = 0; p < AccC.GetBuffer(r).size(); ++p)
+                DiffPix += (AccC.GetBuffer(r)[p] != AccG.GetBuffer(r)[p]) + (Copy.GetBuffer(r)[p] != AccG.GetBuffer(r)[p]);
+        const double PosErr = (Cpu.GetPositions() - Gpu.GetPositions()).cwiseAbs().maxCoeff();
+        std::cout << "  " << ifs::ToString(T) << ": " << DiffTri << " particles on other triangles, max bary error "
+                  << MaxErr << ", " << DiffPix << " different pixels; 10 steps CPU " << TC << " s, GPU " << TG
+                  << " s" << std::endl;
+        // Rounding may only matter for a handful of particles exactly on an edge
+        CHECK(DiffTri <= N / 1000, ifs::ToString(T) << ": GPU and CPU particles diverge");
+        CHECK(MaxErr < 1e-9, ifs::ToString(T) << ": GPU and CPU positions differ");
+        CHECK(PosErr < 1e-6 || DiffTri > 0, ifs::ToString(T) << ": GPU and CPU positions in space differ");
+        CHECK(DiffPix <= 2LL * DiffTri * 4, ifs::ToString(T) << ": GPU and CPU textures differ");
+        CHECK(Cpu.GetMoveStats() == Gpu.GetMoveStats() || DiffTri > 0, ifs::ToString(T) << ": movement statistics differ");
+        CHECK(Gpu.NumStepsApplied() == 40, "step counter");
+
+        // A copy continues on the CPU from the current state
+        ifs::Simulation3D Cont(Gpu);
+        CHECK(Cont.GetBackend() == ifs::Backend::CPU, "copies run on the CPU");
+        Cont.ApplyStep();
+        Gpu.ApplyStep();
+        int Same = 0;
+        for (int i = 0; i < N; ++i)
+            Same += Cont.GetParticle(i).GetTriangle() == Gpu.GetParticle(i).GetTriangle();
+        CHECK(Same >= N - N / 1000, "a CPU copy continues the GPU simulation");
+    }
+
+    // 2D
+    Eigen::MatrixXd Disp(5, 2);
+    for (int a = 0; a < 5; ++a)
+        Disp.row(a) << std::cos(2 * ifs::PI * a / 5), std::sin(2 * ifs::PI * a / 5);
+    ifs::IFS2D Sys2(Disp, 0.5);
+    for (ifs::SimulationType T : { ifs::SimulationType::REGULAR, ifs::SimulationType::NO_DUPLICATE,
+                                   ifs::SimulationType::AVOID_NEIGHBOR })
+    {
+        ifs::Simulation2D Cpu(Sys2, 50000, T, 0, ifs::Backend::CPU);
+        ifs::Simulation2D Gpu(Sys2, 50000, T, 0, ifs::Backend::OPENCL);
+        Cpu.ApplySteps(20);
+        Gpu.ApplySteps(20);
+        (void)Gpu.GetPositions();
+        Cpu.ApplySteps(20);
+        Gpu.ApplySteps(20);
+        const double Err = (Cpu.GetPositions() - Gpu.GetPositions()).cwiseAbs().maxCoeff();
+        CHECK(Err < 1e-12, "2D " << ifs::ToString(T) << ": GPU and CPU positions differ by " << Err);
+        CHECK(Cpu.AsImage(128).GetWidth() == Gpu.AsImage(128).GetWidth(), "2D image from a GPU simulation");
+    }
+}
+
 } // anonymous namespace
 
 
@@ -507,6 +626,7 @@ int main(int argc, char** argv)
         { "image", TestImage },
         { "config", TestConfig },
         { "points", TestPointCloud },
+        { "gpu", TestGPU },
     };
     std::string Which = argc > 1 ? argv[1] : "all";
     bool Ran = false;

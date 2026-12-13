@@ -21,6 +21,8 @@ This implementation relies on the following libraries, which are included as sub
 The interactive viewer uses [Polyscope](https://polyscope.run/), which CMake downloads at configure time (set `IFS_BUILD_GUI=OFF` to skip it).
 On Linux, the viewer needs the X11 and OpenGL development packages (e.g., `sudo apt install xorg-dev libgl1-mesa-dev` on Debian/Ubuntu).
 
+GPU acceleration uses [OpenCL](https://www.khronos.org/opencl/): CMake downloads the OpenCL headers and ICD loader at configure time (set `IFS_USE_OPENCL=OFF` to skip them). Running on a GPU only needs the OpenCL driver of the graphics card, which GPU drivers usually install; without it, everything runs on the CPU. See [GPU acceleration](#gpu-acceleration).
+
 The code is built and tested with MSVC (Windows), GCC and Clang (Linux), and AppleClang (macOS); see `.github/workflows/build.yml`.
 
 
@@ -53,6 +55,8 @@ The following CMake options are available.
 - `IFS_NATIVE_ARCH` (default `OFF`): optimize for the CPU of the build machine (the binaries are not portable).
 - `IFS_BUILD_TESTS` (default `ON`): build the test suite, which can be run with `ctest -C release` from the build directory.
 - `IFS_BUILD_GUI` (default `ON`): build the interactive viewer `IFS3DGUI`. Polyscope is fetched from GitHub; to build offline, point `FETCHCONTENT_SOURCE_DIR_POLYSCOPE` to a local clone (with its submodules). On machines without X11 headers, `-DPOLYSCOPE_BACKEND_OPENGL3_GLFW=OFF` builds a viewer that can only run headless (`--backend openGL_mock`).
+- `IFS_USE_OPENCL` (default `ON`): support GPU acceleration with OpenCL. The binaries still run on machines without OpenCL.
+- `IFS_OPENCL_USE_SYSTEM` (default `OFF`): use an installed OpenCL SDK (`find_package(OpenCL)`) instead of fetching the headers and loader.
 
 
 ## Usage
@@ -73,6 +77,7 @@ The executable `IFS2D[.exe]` takes in input a JSON file with the following attri
 - `resolution` is the image resolution. It is specified as a single scalar and the output image is always square. If not provided, `1024` is used.
 - `particles` is the number of particles to simulate. If not provided, `10000` is used.
 - `iterations` is the number of iterations of chaos game. If not provided, `100` is used.
+- `backend` is where the particles are simulated: `auto` (default), `cpu` or `opencl` (see [GPU acceleration](#gpu-acceleration)).
 
 Sample configuration files are provided in `<project_root_dir>/samples/2d`.
 
@@ -96,6 +101,7 @@ The executable `IFS3D[.exe]` takes in input a JSON file with the following attri
 - `heat_time_scale` scales the diffusion time of the heat method (`t = heat_time_scale * h^2`, with `h` the mean edge length). Larger values give smoother, but less accurate, distances. If not specified, `1` is used.
 - `accumulate_from` is the iteration from which particles are splatted into the texture at every step, instead of only at the end. Since the chaos game converges in a few tens of iterations, this gives a dense texture with orders of magnitude fewer particles. If not specified, only the final positions are used.
 - `seed` initializes the random states of the particles. If not specified, `0` is used.
+- `backend` is where the particles are simulated and splatted into the textures: `auto` (default: an OpenCL GPU if available, else the CPU), `cpu` or `opencl` (an error if no OpenCL device is usable). See [GPU acceleration](#gpu-acceleration).
 - `output_file` is the path to the output image texture file. It can be a list, in which case multiple values for `output_resolution` should be specified. Requires a mesh with UVs.
 - `output_resolution` is the resolution of the output texture. It can be a list, allowing to save the texture at multiple resolutions. If not specified, `4096` is used.
 - `output_points` is the path of a point cloud with the final particle positions. The format follows the extension: `.ply` (binary, with the triangle index and barycentric coordinates of each particle as extra properties), `.obj` or `.xyz`. At least one of `output_file` and `output_points` must be given.
@@ -105,6 +111,16 @@ The executable `IFS3D[.exe]` takes in input a JSON file with the following attri
 Paths to input meshes are resolved relative to the current working directory first, and then relative to the folder containing the configuration file and its parent folders.
 
 Sample configuration files are provided in `<project_root_dir>/samples/3d`.
+
+### GPU acceleration
+> [!NOTE] 
+> The GPU acceleration with OpenCL was implemented with the assistance of an AI coding agent.
+
+The chaos game moves every particle independently, so the simulation (2D and 3D) and the texture splatting can run on a GPU with OpenCL. The geodesic maps are still computed on the CPU, as they are not embarrassingly parallel (but they are cached by the viewer).
+- Both backends make the same random choices and use double precision: results agree with the CPU up to floating point rounding (on our tests, identical particles and textures). Devices without double precision support (`cl_khr_fp64`) are not used.
+- `IFS3D --devices` lists the OpenCL devices and the one that is selected. By default, a GPU is preferred (discrete over integrated). Set the environment variable `IFS_OPENCL_DEVICE` to the index or to part of the name of a device to choose another one (this also lets `auto` use a CPU OpenCL device).
+- `IFS3D` reports which backend was used. With `auto`, if no OpenCL GPU is usable, the simulation silently runs on the CPU.
+- The speedup grows with the number of particles: with 1M particles and a 4096x4096 accumulated texture on `pocket.obj`, an integrated AMD Radeon 680M runs 4.4x faster than the 8-core CPU it is part of (4.7 s instead of 20.4 s); discrete GPUs gain more.
 
 ### Interactive viewer
 > [!NOTE] 
@@ -118,7 +134,7 @@ IFS3DGUI [config.json | mesh.obj]
 - **Attractors**, *around source*: shift + click on the mesh sets the source triangle; the number of attractors, the pattern scale and the start angle update the attractors live (only the source map is needed, and it is cached). The source distance and log map can be inspected as quantities of the mesh. *Convert to manual attractors* copies the current placement to the manual mode.
 - **Attractors**, *manual*: shift + click on the mesh adds an attractor; attractors can be reordered, removed or typed in. Optionally, a start triangle for the particles can be set.
 - **Parameters**: attraction factor, simulation type, geodesic method (and heat time scale), particles, iterations, accumulation, seed.
-- **Simulation**: geodesic maps are computed in the background and cached per triangle, so re-running with the same attractors is immediate. The simulation advances a few iterations per frame (it can be paused or stepped); a subset of the particles and the accumulated texture are shown on the mesh.
+- **Simulation**: the *GPU acceleration* checkbox runs the particles and the texture splatting on the OpenCL device shown next to it (it is disabled when no OpenCL GPU is usable, and it is saved as `backend` in configurations). Geodesic maps are computed in the background and cached per triangle, so re-running with the same attractors is immediate. The simulation advances a few iterations per frame (it can be paused or stepped); a subset of the particles and the accumulated texture are shown on the mesh.
 - **Output**: texture files and resolutions, and the point cloud path; *Export textures* writes the textures of the last run, *Export particles* writes the particle positions (also while a run is paused). On meshes without UVs, everything related to textures is disabled.
 
 `IFS3DGUI config.json --snapshot <prefix>` runs a scripted session and saves screenshots (used for testing; add `--backend openGL_mock` to run without a display).

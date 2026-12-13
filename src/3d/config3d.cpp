@@ -152,6 +152,12 @@ ifs::Config3D ifs::Config3D::FromJSONString(const std::string& Text, const std::
     Get(j, "heat_time_scale", C.HeatTimeScale, false);
     Get(j, "accumulate_from", C.AccumulateFrom, false);
     Get(j, "seed", C.Seed, false);
+    if (j.contains("backend"))
+    {
+        Get(j, "backend", Name, true);
+        try { C.Backend = ParseBackend(Name); }
+        catch (const std::exception& e) { throw std::runtime_error(e.what()); }
+    }
 
     if (j.contains("output_file"))
     {
@@ -257,6 +263,7 @@ std::string ifs::Config3D::ToJSONString() const
     if (AccumulateFrom >= 0)
         j["accumulate_from"] = AccumulateFrom;
     j["seed"] = Seed;
+    j["backend"] = ToString(Backend);
     if (!OutputFiles.empty())
     {
         j["output_file"] = OutputFiles;

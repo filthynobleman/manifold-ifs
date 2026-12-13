@@ -45,8 +45,24 @@ int main(int argc, const char* const argv[])
 {
     if (argc < 2)
     {
-        std::cerr << "Usage: " << argv[0] << " <config.json>" << std::endl;
+        std::cerr << "Usage: " << argv[0] << " <config.json>\n"
+                  << "       " << argv[0] << " --devices    (lists the OpenCL devices)" << std::endl;
         return EXIT_FAILURE;
+    }
+    if (std::string(argv[1]) == "--devices")
+    {
+        if (!ifs::gpu::Compiled())
+        {
+            std::cout << "Built without OpenCL support." << std::endl;
+            return EXIT_SUCCESS;
+        }
+        std::vector<std::string> Devs = ifs::gpu::ListDevices();
+        if (Devs.empty())
+            std::cout << "No OpenCL device found." << std::endl;
+        for (const auto& d : Devs)
+            std::cout << d << std::endl;
+        std::cout << "Selected: " << ifs::gpu::DeviceDescription() << std::endl;
+        return EXIT_SUCCESS;
     }
 
     ifs::Config3D Cfg;
@@ -94,7 +110,16 @@ int main(int argc, const char* const argv[])
         const int NParts = Cfg.NumParticles;
         const int NIters = Cfg.NumIterations;
         const int AccumFrom = Cfg.AccumulationStart();
-        ifs::Simulation3D Sim(*Sys, NParts, Cfg.SimType, Cfg.Seed);
+        ifs::Simulation3D Sim(*Sys, NParts, Cfg.SimType, Cfg.Seed, Cfg.Backend);
+        if (Sim.GetBackend() == ifs::Backend::OPENCL)
+            std::cout << "Simulating on OpenCL device: " << ifs::gpu::DeviceDescription() << std::endl;
+        else
+        {
+            std::cout << "Simulating on the CPU";
+            if (Cfg.Backend == ifs::Backend::AUTO && ifs::gpu::Compiled())
+                std::cout << " (no usable OpenCL GPU; run with --devices for details)";
+            std::cout << "." << std::endl;
+        }
         std::unique_ptr<ifs::TextureAccumulator> Acc;
         if (Bake)
             Acc = std::make_unique<ifs::TextureAccumulator>(M, Cfg.OutputResolutions);

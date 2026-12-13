@@ -652,6 +652,7 @@ public:
     }
     void SetMode(Mode M) { m_Mode = M; m_PreviewDirty = true; UpdateMarkers(); }
     void Run() { RequestRun(); }
+    void SetGpu(bool On) { m_Cfg.Backend = On ? ifs::Backend::AUTO : ifs::Backend::CPU; }
     bool Finished() const { return m_RunState == RunState::FINISHED; }
     void SetStartAngle(double Deg) { m_Cfg.StartAngle = Deg; m_PreviewDirty = true; }
     void Export() { ExportTextures(); }
@@ -742,7 +743,8 @@ public:
             if (m_Mode == Mode::MANUAL && (Start < 0 || Start >= m_Mesh->NumTriangles()))
                 Start = -1;
             m_Sys = std::make_unique<ifs::IFS3D>(*m_Mesh, std::move(Maps), m_RunCfg.AttractionFactor, Start);
-            m_Sim = std::make_unique<ifs::Simulation3D>(*m_Sys, m_RunCfg.NumParticles, m_RunCfg.SimType, m_RunCfg.Seed);
+            m_Sim = std::make_unique<ifs::Simulation3D>(*m_Sys, m_RunCfg.NumParticles, m_RunCfg.SimType, m_RunCfg.Seed,
+                                                          EffectiveBackend(m_RunCfg));
             if (m_Mesh->HasUV() && !m_RunCfg.OutputResolutions.empty())
                 m_Acc = std::make_unique<ifs::TextureAccumulator>(*m_Mesh, m_RunCfg.OutputResolutions);
         }
@@ -762,7 +764,9 @@ public:
                 Q->setEnabled(false);
         }
         UpdateParticles();
-        SetStatus("Simulation started.");
+        SetStatus(m_Sim->GetBackend() == ifs::Backend::OPENCL
+                      ? "Simulation started on " + ifs::gpu::DeviceDescription() + "."
+                      : std::string("Simulation started on the CPU."));
     }
 
     void StepSimulation(int MaxSteps)
@@ -791,7 +795,8 @@ public:
             m_FinalSplatDone = true;
             m_RunState = RunState::FINISHED;
             char Msg[160];
-            std::snprintf(Msg, sizeof(Msg), "Simulation finished: %d iterations in %.2f s.", NIters, m_SimSeconds);
+            std::snprintf(Msg, sizeof(Msg), "Simulation finished on the %s: %d iterations in %.2f s.",
+                          m_Sim->GetBackend() == ifs::Backend::OPENCL ? "GPU" : "CPU", NIters, m_SimSeconds);
             SetStatus(Msg);
             UpdateParticles();
             UpdateTexture();
@@ -856,6 +861,45 @@ public:
 
     // Textures can be baked only on meshes with a UV map (and are not an issue before loading one)
     bool TexturesAvailable() const { return !m_Mesh || m_Mesh->HasUV(); }
+
+    // An OpenCL device usable for GPU acceleration (checked once: it compiles the kernels)
+    static bool GpuAvailable()
+    {
+        static const bool Available = ifs::gpu::Resolve(ifs::Backend::AUTO) == ifs::Backend::OPENCL;
+        return Available;
+    }
+
+    // Backend of the next run: the configured one, or the CPU if no GPU is usable
+    ifs::Backend EffectiveBackend(const ifs::Config3D& C) const
+    {
+        return (C.Backend != ifs::Backend::CPU && GpuAvailable()) ? C.Backend : ifs::Backend::CPU;
+    }
+
+    void DrawGpuToggle()
+    {
+        const bool Available = GpuAvailable();
+        bool Enabled = Available && m_Cfg.Backend != ifs::Backend::CPU;
+        ImGui::BeginDisabled(!Available);
+        if (ImGui::Checkbox("GPU acceleration (OpenCL)", &Enabled))
+            m_Cfg.Backend = Enabled ? ifs::Backend::AUTO : ifs::Backend::CPU;
+        ImGui::EndDisabled();
+        std::string Info;
+        if (!ifs::gpu::Compiled())
+            Info = "Not available: built without OpenCL support.";
+        else if (!Available)
+            Info = "No usable OpenCL GPU (" + ifs::gpu::DeviceDescription() + "); "
+                   "set IFS_OPENCL_DEVICE to choose a device.";
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("Simulate the particles and splat the textures on the GPU.\n"
+                              "Results are the same as on the CPU. The geodesic maps are\n"
+                              "always computed on the CPU.%s%s", Info.empty() ? "" : "\n\n", Info.c_str());
+        const std::string Line = Available ? "Device: " + ifs::gpu::DeviceDescription() : Info;
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::TextWrapped("%s", Line.c_str());
+        ImGui::PopStyleColor();
+        if (m_Sim && m_Sim->GetBackend() != ifs::gpu::Resolve(EffectiveBackend(m_Cfg)))
+            ImGui::TextDisabled("The change applies on the next run.");
+    }
 
     void ExportPoints()
     {
@@ -1149,6 +1193,7 @@ public:
     {
         if (!ImGui::CollapsingHeader("Simulation", ImGuiTreeNodeFlags_DefaultOpen))
             return;
+        DrawGpuToggle();
         bool Busy = m_JobActive;
         ImGui::BeginDisabled(Busy || !m_Mesh);
         if (ImGui::Button(m_RunState == RunState::IDLE ? "Run" : "Restart"))
@@ -1195,7 +1240,8 @@ public:
             char Overlay[64];
             std::snprintf(Overlay, sizeof(Overlay), "%d / %d", m_ItersDone, N);
             ImGui::ProgressBar((float)m_ItersDone / (float)std::max(1, N), ImVec2(-1, 0), Overlay);
-            ImGui::Text("%.2f s of computation, %.1f ms/iteration", m_SimSeconds,
+            ImGui::Text("%.2f s of computation on the %s, %.1f ms/iteration", m_SimSeconds,
+                        m_Sim->GetBackend() == ifs::Backend::OPENCL ? "GPU" : "CPU",
                         m_ItersDone > 0 ? 1000.0 * m_SimSeconds / m_ItersDone : 0.0);
             long long Irregular = m_Sim->NumIrregularMoves();
             if (Irregular > 0)
@@ -1370,6 +1416,10 @@ int Snapshot(App& A, const std::string& Prefix, bool CanPick)
     A.Run();
     if (!WaitIdle(A) || !A.Finished()) return EXIT_FAILURE;
     Shot("5-manual-run");
+    A.SetGpu(false);
+    A.Run();
+    if (!WaitIdle(A) || !A.Finished()) return EXIT_FAILURE;
+    Shot("6-manual-run-cpu");
     return Picked == 3 ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 

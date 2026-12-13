@@ -8,6 +8,8 @@ option(IFS_ENABLE_LTO   "Enable link-time optimization when supported"          
 option(IFS_NATIVE_ARCH  "Optimize for the CPU of the build machine (not portable)" OFF)
 option(IFS_BUILD_TESTS  "Build the test suite"                                   ON)
 option(IFS_BUILD_GUI    "Build the interactive viewer (fetches Polyscope)"       ON)
+option(IFS_USE_OPENCL "GPU acceleration with OpenCL (falls back to the CPU)"    ON)
+option(IFS_OPENCL_USE_SYSTEM "Use an installed OpenCL SDK instead of fetching one" OFF)
 
 
 # Single-config generators (Makefiles, Ninja) default to an unoptimized build,
@@ -97,6 +99,47 @@ if (IFS_BUILD_GUI)
 endif()
 
 
+# OpenCL (optional GPU acceleration). The Khronos headers and ICD loader are fetched and
+# the loader is linked statically, so the executables also start on machines without any
+# OpenCL runtime (everything then runs on the CPU). Set IFS_OPENCL_USE_SYSTEM=ON to use
+# an installed OpenCL SDK instead.
+set(IFS_HAS_OPENCL OFF)
+if (IFS_USE_OPENCL)
+    if (IFS_OPENCL_USE_SYSTEM)
+        find_package(OpenCL)
+        if (OpenCL_FOUND)
+            set(IFS_HAS_OPENCL ON)
+        else()
+            message(WARNING "OpenCL SDK not found: GPU acceleration disabled.")
+        endif()
+    else()
+        include(FetchContent)
+        message(STATUS "Fetching the OpenCL headers and ICD loader (set IFS_USE_OPENCL=OFF to skip)...")
+        set(OPENCL_SDK_BUILD_TESTING OFF CACHE BOOL "" FORCE)
+        set(OPENCL_ICD_LOADER_BUILD_TESTING OFF CACHE BOOL "" FORCE)
+        set(OPENCL_HEADERS_BUILD_TESTING OFF CACHE BOOL "" FORCE)
+        set(OPENCL_HEADERS_BUILD_CXX_TESTS OFF CACHE BOOL "" FORCE)
+        set(ENABLE_OPENCL_LAYERINFO OFF CACHE BOOL "" FORCE)
+        FetchContent_Declare(OpenCLHeaders
+            GIT_REPOSITORY https://github.com/KhronosGroup/OpenCL-Headers.git
+            GIT_TAG        v2025.07.22
+            GIT_SHALLOW    TRUE)
+        FetchContent_Declare(OpenCLICDLoader
+            GIT_REPOSITORY https://github.com/KhronosGroup/OpenCL-ICD-Loader.git
+            GIT_TAG        v2025.07.22
+            GIT_SHALLOW    TRUE)
+        set(IFS_SAVED_BUILD_SHARED_LIBS ${BUILD_SHARED_LIBS})
+        set(BUILD_SHARED_LIBS OFF)
+        FetchContent_MakeAvailable(OpenCLHeaders OpenCLICDLoader)
+        set(BUILD_SHARED_LIBS ${IFS_SAVED_BUILD_SHARED_LIBS})
+        set(IFS_HAS_OPENCL ON)
+    endif()
+endif()
+if (IFS_HAS_OPENCL)
+    message(STATUS "OpenCL enabled: GPU acceleration available at run time.")
+endif()
+
+
 if (IFS_ENABLE_LTO)
     include(CheckIPOSupported)
     check_ipo_supported(RESULT IFS_IPO_SUPPORTED OUTPUT IFS_IPO_MESSAGE LANGUAGES CXX)
@@ -109,11 +152,34 @@ endif()
 
 # Project libraries
 add_library(IFS_UTILS STATIC    "${CMAKE_CURRENT_SOURCE_DIR}/src/utils/image.cpp"
-                                "${CMAKE_CURRENT_SOURCE_DIR}/src/utils/io.cpp")
+                                "${CMAKE_CURRENT_SOURCE_DIR}/src/utils/io.cpp"
+                                "${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/opencl.cpp")
 target_link_libraries(IFS_UTILS PUBLIC ifs_deps)
 
+set(IFS_GPU_2D_SOURCES "")
+set(IFS_GPU_3D_SOURCES "")
+if (IFS_HAS_OPENCL)
+    # Kernels are embedded in the library as a byte array (regenerated when edited)
+    set(IFS_KERNELS_FILE "${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/kernels.cl")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${IFS_KERNELS_FILE}")
+    file(READ "${IFS_KERNELS_FILE}" IFS_KERNELS_HEX HEX)
+    string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," IFS_KERNELS_HEX "${IFS_KERNELS_HEX}")
+    set(IFS_KERNELS_HEADER "${CMAKE_CURRENT_BINARY_DIR}/generated/ifs_kernels_src.h")
+    file(WRITE "${IFS_KERNELS_HEADER}.tmp"
+         "// Generated from src/gpu/kernels.cl: do not edit.\n#pragma once\n"
+         "static const unsigned char IFS_KERNELS_SRC[] = { ${IFS_KERNELS_HEX} 0x00 };\n")
+    configure_file("${IFS_KERNELS_HEADER}.tmp" "${IFS_KERNELS_HEADER}" COPYONLY)
+
+    target_include_directories(IFS_UTILS PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+    target_compile_definitions(IFS_UTILS PUBLIC IFS_HAS_OPENCL CL_TARGET_OPENCL_VERSION=120)
+    target_link_libraries(IFS_UTILS PUBLIC OpenCL::OpenCL)
+    set(IFS_GPU_2D_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/device2d.cpp")
+    set(IFS_GPU_3D_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/device3d.cpp")
+endif()
+
 add_library(IFS_2D STATIC   "${CMAKE_CURRENT_SOURCE_DIR}/src/2d/ifs2d.cpp"
-                            "${CMAKE_CURRENT_SOURCE_DIR}/src/2d/simulation2d.cpp")
+                            "${CMAKE_CURRENT_SOURCE_DIR}/src/2d/simulation2d.cpp"
+                            ${IFS_GPU_2D_SOURCES})
 target_link_libraries(IFS_2D PUBLIC IFS_UTILS)
 
 add_library(IFS_3D STATIC   "${CMAKE_CURRENT_SOURCE_DIR}/src/3d/mesh.cpp"
@@ -124,7 +190,8 @@ add_library(IFS_3D STATIC   "${CMAKE_CURRENT_SOURCE_DIR}/src/3d/mesh.cpp"
                             "${CMAKE_CURRENT_SOURCE_DIR}/src/3d/simulation3d.cpp"
                             "${CMAKE_CURRENT_SOURCE_DIR}/src/3d/config3d.cpp"
                             "${CMAKE_CURRENT_SOURCE_DIR}/src/3d/pointcloud.cpp"
-                            "${CMAKE_CURRENT_SOURCE_DIR}/src/utils/baker.cpp")
+                            "${CMAKE_CURRENT_SOURCE_DIR}/src/utils/baker.cpp"
+                            ${IFS_GPU_3D_SOURCES})
 target_link_libraries(IFS_3D PUBLIC IFS_UTILS)
 
 

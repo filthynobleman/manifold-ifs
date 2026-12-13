@@ -18,6 +18,11 @@ jobs:
             cc: gcc
             cxx: g++
           - os: ubuntu-latest
+            compiler: gcc (no OpenCL, no GUI)
+            cc: gcc
+            cxx: g++
+            flags: -DIFS_USE_OPENCL=OFF -DIFS_BUILD_GUI=OFF
+          - os: ubuntu-latest
             compiler: clang
             cc: clang
             cxx: clang++
@@ -39,6 +44,12 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y xorg-dev libgl1-mesa-dev
 
+      # PoCL is an OpenCL implementation for CPUs: with it, the tests run the OpenCL kernels
+      # and compare them against the CPU code (CI runners have no GPU)
+      - name: Install an OpenCL runtime (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y pocl-opencl-icd
+
       - name: Install OpenMP (Linux clang)
         if: matrix.os == 'ubuntu-latest' && matrix.compiler == 'clang'
         run: sudo apt-get update && sudo apt-get install -y libomp-dev
@@ -52,7 +63,7 @@ jobs:
         env:
           CC: ${{ matrix.cc }}
           CXX: ${{ matrix.cxx }}
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release ${{ matrix.flags }}
 
       - name: Build
         run: cmake --build build --config Release --parallel
@@ -67,11 +78,13 @@ jobs:
         run: |
           EXE_DIR=.
           if [ -d Release ]; then EXE_DIR=Release; fi
+          $EXE_DIR/IFS3D --devices
           $EXE_DIR/IFS2D ../samples/2d/example-00.json
           $EXE_DIR/IFS3D ../tests/configs/smoke-3d.json
           test -s smoke-3d.png
 
       - name: Smoke run (GUI, scripted session without a display)
+        if: ${{ !contains(matrix.flags, 'IFS_BUILD_GUI=OFF') }}
         shell: bash
         working-directory: build
         run: |

@@ -56,6 +56,13 @@ public:
              const ifs::Mesh& M);
     Particle(int TriIdx,
              const Eigen::Vector3d& Bary);
+    // Exact state, without any normalization (e.g. copied back from a device)
+    static Particle Raw(int TriIdx, const Eigen::Vector3d& Bary)
+    {
+        Particle P(TriIdx, Bary);
+        P.m_Pos = Bary;
+        return P;
+    }
     Particle(const ifs::Particle& P) = default;
     Particle(ifs::Particle&& P) = default;
     ifs::Particle& operator=(const ifs::Particle& P) = default;

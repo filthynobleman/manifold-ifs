@@ -17,6 +17,7 @@
 #pragma once
 
 #include <ifs/3d/geodesics.hpp>
+#include <ifs/gpu/opencl.hpp>
 #include <ifs/utils/utils.hpp>
 
 #include <string>
@@ -59,6 +60,9 @@ struct Config3D
     // Iteration from which particles are splatted at every step (-1: final positions only)
     int AccumulateFrom = -1;
     int Seed = 0;
+
+    // Where the particles are simulated and splatted
+    ifs::Backend Backend = ifs::Backend::AUTO;
 
     std::vector<std::string> OutputFiles;
     std::vector<size_t> OutputResolutions;

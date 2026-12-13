@@ -11,25 +11,63 @@
 
 #include <ifs/utils/utils.hpp>
 
+#ifdef IFS_HAS_OPENCL
+#include "../gpu/device2d.hpp"
+#else
+namespace ifs { namespace gpu { class Sim2DDevice {}; } }
+#endif
+#include <stdexcept>
+
 ifs::Simulation2D::Simulation2D(const ifs::IFS2D &System, 
                                 int NumParticles, 
                                 ifs::SimulationType SimType,
-                                int Seed)
-    : m_Sys(System), m_SimType(SimType)
+                                int Seed,
+                                ifs::Backend Backend)
+    : m_Sys(System), m_SimType(SimType), m_Backend(ifs::gpu::Resolve(Backend))
 {
     m_Pos.setZero(NumParticles, 2);
     m_States.setLinSpaced(NumParticles, Seed, Seed + NumParticles - 1);
+#ifdef IFS_HAS_OPENCL
+    if (m_Backend == ifs::Backend::OPENCL)
+    {
+        try
+        {
+            m_Device = std::make_unique<ifs::gpu::Sim2DDevice>(*ifs::gpu::detail::GetContext(), System, NumParticles);
+            m_Device->Upload(m_Pos, m_States);
+        }
+        catch (const std::exception&)
+        {
+            if (Backend == ifs::Backend::OPENCL)
+                throw;
+            m_Device.reset();
+            m_Backend = ifs::Backend::CPU;
+        }
+    }
+#endif
+}
+
+void ifs::Simulation2D::SyncHost() const
+{
+    if (m_HostValid)
+        return;
+#ifdef IFS_HAS_OPENCL
+    m_Device->Download(m_Pos, m_States);
+#endif
+    m_HostValid = true;
 }
 
 ifs::Simulation2D::Simulation2D(const ifs::Simulation2D &Sim)
-    : m_Sys(Sim.m_Sys), m_SimType(Sim.m_SimType)
+    : m_Sys(Sim.m_Sys), m_SimType(Sim.m_SimType), m_Backend(ifs::Backend::CPU)
 {
+    // Copies run on the CPU
+    Sim.SyncHost();
     m_Pos = Sim.m_Pos;
     m_States = Sim.m_States;
 }
 
 ifs::Simulation2D::Simulation2D(ifs::Simulation2D &&Sim)
-    : m_Sys(Sim.m_Sys), m_SimType(Sim.m_SimType)
+    : m_Sys(Sim.m_Sys), m_SimType(Sim.m_SimType), m_Backend(Sim.m_Backend), m_Device(std::move(Sim.m_Device)),
+      m_HostValid(Sim.m_HostValid)
 {
     m_Pos = std::move(Sim.m_Pos);
     m_States = std::move(Sim.m_States);
@@ -37,7 +75,11 @@ ifs::Simulation2D::Simulation2D(ifs::Simulation2D &&Sim)
 
 ifs::Simulation2D::~Simulation2D() { }
 
-const Eigen::MatrixXd &ifs::Simulation2D::GetPositions() const { return m_Pos; }
+const Eigen::MatrixXd &ifs::Simulation2D::GetPositions() const
+{
+    SyncHost();
+    return m_Pos;
+}
 
 void ifs::Simulation2D::ApplyStep()
 {
@@ -46,6 +88,14 @@ void ifs::Simulation2D::ApplyStep()
 
 void ifs::Simulation2D::ApplySteps(int NumSteps)
 {
+#ifdef IFS_HAS_OPENCL
+    if (m_Device)
+    {
+        m_Device->Steps(NumSteps, (int)m_SimType);
+        m_HostValid = false;
+        return;
+    }
+#endif
     #pragma omp parallel for
     for (int i = 0; i < m_Pos.rows(); ++i)
     {
@@ -84,6 +134,7 @@ void ifs::Simulation2D::ApplySteps(int NumSteps)
 
 ifs::Image ifs::Simulation2D::AsImage(int Size) const
 {
+    SyncHost();
     // Compute the bounding box
     Eigen::Vector2d BBbr = m_Pos.colwise().minCoeff();
     Eigen::Vector2d BBtl = m_Pos.colwise().maxCoeff();

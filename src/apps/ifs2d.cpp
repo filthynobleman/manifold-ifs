@@ -20,6 +20,7 @@
 #include <sstream>
 #include <chrono>
 #include <filesystem>
+#include <memory>
 
 
 struct {
@@ -28,6 +29,7 @@ struct {
     int NumParticles = 10000;
     int NumIterations = 100;
     ifs::SimulationType SimType;
+    ifs::Backend Backend = ifs::Backend::AUTO;
 } JSONArgs;
 
 
@@ -137,6 +139,8 @@ void ParseArgs(const std::string& Filename,
         JSONArgs.NumParticles = j["particles"];
     if (j.contains("iterations"))
         JSONArgs.NumIterations = j["iterations"];
+    if (j.contains("backend"))
+        JSONArgs.Backend = ifs::ParseBackend(j["backend"].get<std::string>());
 }
 
 std::chrono::system_clock::time_point AppStart;
@@ -183,8 +187,20 @@ int main(int argc, const char* const argv[])
     std::cout << "System initialized." << std::endl;
 
     // Create simulation
-    ifs::Simulation2D Sim(System, JSONArgs.NumParticles, JSONArgs.SimType);
-    std::cout << "Simulation initialized." << std::endl;
+    std::unique_ptr<ifs::Simulation2D> SimPtr;
+    try
+    {
+        SimPtr = std::make_unique<ifs::Simulation2D>(System, JSONArgs.NumParticles, JSONArgs.SimType, 0, JSONArgs.Backend);
+    }
+    catch (const std::exception& e)
+    {
+        std::cerr << e.what() << std::endl;
+        return EXIT_FAILURE;
+    }
+    ifs::Simulation2D& Sim = *SimPtr;
+    std::cout << "Simulation initialized (" << (Sim.GetBackend() == ifs::Backend::OPENCL
+                                                  ? "OpenCL: " + ifs::gpu::DeviceDescription()
+                                                  : std::string("CPU")) << ")." << std::endl;
 
     // Simulate
     StartTimer();

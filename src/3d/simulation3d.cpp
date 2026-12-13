@@ -11,12 +11,32 @@
 
 #include <ifs/utils/utils.hpp>
 
+#ifdef IFS_HAS_OPENCL
+#include "../gpu/device3d.hpp"
+#else
+namespace ifs { namespace gpu { class Sim3DDevice {}; } }
+#endif
+
+#include <stdexcept>
+
+
+namespace
+{
+
+std::vector<unsigned int> ToVector(const Eigen::Vector<unsigned int, Eigen::Dynamic>& v)
+{
+    return std::vector<unsigned int>(v.data(), v.data() + v.size());
+}
+
+} // anonymous namespace
+
 
 ifs::Simulation3D::Simulation3D(const ifs::IFS3D &Sys,
                                 int NumParticles,
                                 ifs::SimulationType SimType,
-                                int Seed)
-    : m_Sys(Sys), m_SimType(SimType), m_Step(0)
+                                int Seed,
+                                ifs::Backend Backend)
+    : m_Sys(Sys), m_SimType(SimType), m_Step(0), m_Backend(ifs::gpu::Resolve(Backend))
 {
     m_Stats.fill(0);
     m_Parts.reserve(NumParticles);
@@ -26,10 +46,59 @@ ifs::Simulation3D::Simulation3D(const ifs::IFS3D &Sys,
     m_States.resize(2);
     for (auto& s : m_States)
         s.setLinSpaced(NumParticles, Seed, Seed + NumParticles - 1);
+
+#ifdef IFS_HAS_OPENCL
+    if (m_Backend == ifs::Backend::OPENCL)
+    {
+        try
+        {
+            m_Device = std::make_unique<ifs::gpu::Sim3DDevice>(*ifs::gpu::detail::GetContext(), Sys, NumParticles);
+            m_Device->Upload(m_Parts, ToVector(m_States[0]), ToVector(m_States[1]));
+        }
+        catch (const std::exception&)
+        {
+            // Explicit requests fail loudly; AUTO falls back to the CPU
+            if (Backend == ifs::Backend::OPENCL)
+                throw;
+            m_Device.reset();
+            m_Backend = ifs::Backend::CPU;
+        }
+    }
+#endif
+}
+
+ifs::Simulation3D::Simulation3D(const ifs::Simulation3D& Sim)
+    : m_Sys(Sim.m_Sys), m_SimType(Sim.m_SimType), m_Step(Sim.m_Step), m_Stats(Sim.m_Stats),
+      m_Backend(ifs::Backend::CPU)
+{
+    Sim.SyncHost();
+    m_Parts = Sim.m_Parts;
+    m_States = Sim.m_States;
+}
+
+ifs::Simulation3D::Simulation3D(ifs::Simulation3D&& Sim) noexcept = default;
+
+ifs::Simulation3D::~Simulation3D() = default;
+
+void ifs::Simulation3D::SyncHost() const
+{
+    if (m_HostValid)
+        return;
+#ifdef IFS_HAS_OPENCL
+    std::vector<unsigned int> S0, S1;
+    m_Device->Download(m_Parts, S0, S1);
+    m_States[0] = Eigen::Map<Eigen::Vector<unsigned int, Eigen::Dynamic>>(S0.data(), (Eigen::Index)S0.size());
+    m_States[1] = Eigen::Map<Eigen::Vector<unsigned int, Eigen::Dynamic>>(S1.data(), (Eigen::Index)S1.size());
+#endif
+    m_HostValid = true;
 }
 
 Eigen::MatrixXd ifs::Simulation3D::GetPositions() const
 {
+#ifdef IFS_HAS_OPENCL
+    if (m_Device)
+        return m_Device->Positions();
+#endif
     Eigen::MatrixXd Pos;
     Pos.resize(m_Parts.size(), 3);
     #pragma omp parallel for
@@ -40,6 +109,7 @@ Eigen::MatrixXd ifs::Simulation3D::GetPositions() const
 
 Eigen::MatrixXd ifs::Simulation3D::GetBaryCoords() const
 {
+    SyncHost();
     Eigen::MatrixXd Baryc(m_Parts.size(), 3);
     #pragma omp parallel for
     for (int i = 0; i < (int)m_Parts.size(); ++i)
@@ -49,6 +119,7 @@ Eigen::MatrixXd ifs::Simulation3D::GetBaryCoords() const
 
 Eigen::VectorXi ifs::Simulation3D::GetTriangles() const
 {
+    SyncHost();
     Eigen::VectorXi Tris(m_Parts.size());
     #pragma omp parallel for
     for (int i = 0; i < (int)m_Parts.size(); ++i)
@@ -67,6 +138,37 @@ long long ifs::Simulation3D::NumIrregularMoves() const
 void ifs::Simulation3D::ApplyStep() { ApplySteps(1); }
 
 void ifs::Simulation3D::ApplySteps(int NSteps)
+{
+    if (m_Backend == ifs::Backend::OPENCL)
+        ApplyStepsGPU(NSteps);
+    else
+        ApplyStepsCPU(NSteps);
+}
+
+void ifs::Simulation3D::ApplyStepsGPU(int NSteps)
+{
+#ifdef IFS_HAS_OPENCL
+    const double Contraction = 1.0 - m_Sys.GetAttraction();
+    for (int kk = 0; kk < NSteps; ++kk, ++m_Step)
+    {
+        std::array<unsigned int, 4> Irr = m_Device->Step(m_Step, (int)m_SimType, Contraction);
+        long long Bad = 0;
+        for (int s = 0; s < 4; ++s)
+        {
+            m_Stats[s + 1] += Irr[s];
+            Bad += Irr[s];
+        }
+        m_Stats[0] += (long long)m_Parts.size() - Bad;
+        m_HostValid = false;
+    }
+#else
+    (void)NSteps;
+    throw std::logic_error("OpenCL backend without OpenCL support.");
+#endif
+}
+
+void ifs::Simulation3D::ApplyStepsCPU(int NSteps)
+
 {
     const int NAttr = m_Sys.NumAttractors();
     const int NParts = (int)m_Parts.size();

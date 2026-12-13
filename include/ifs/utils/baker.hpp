@@ -41,6 +41,11 @@ public:
                        const std::vector<size_t>& TexSizes);
 
     size_t NumTextures() const { return m_Sizes.size(); }
+    size_t GetSize(size_t i) const { return m_Sizes[i]; }
+    // Row-major Size x Size mask (0 or 255); row y holds the pixels with v = y / Size
+    const std::vector<unsigned char>& GetBuffer(size_t i) const { return m_Buffers[i]; }
+    // Clears all the textures
+    void Clear();
 
     // Marks the pixels currently covered by the particles of the simulation
     void Splat(const ifs::Simulation3D& Sim);
@@ -51,7 +56,6 @@ public:
 
 ifs::Image BakeSimulationTexture(const ifs::Mesh& M,
                                  const ifs::Simulation3D& Sim,
-                                 double Decay,
                                  size_t TexSize);
 
 } // namespace ifs

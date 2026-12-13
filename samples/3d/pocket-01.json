@@ -12,6 +12,5 @@
     "simulation_type": "no_duplicate",
 
     "output_file": ["./pocket-snowflake-2048.png", "./pocket-snowflake-4096.png"],
-    "output_resolution": [2048, 4096],
-    "decay": 5e-3
+    "output_resolution": [2048, 4096]
 }

@@ -12,6 +12,5 @@
     "simulation_type": "avoid_opposite",
 
     "output_file": ["./bird-square-2048.alt.png", "./bird-square-4096.alt.png"],
-    "output_resolution": [2048, 4096],
-    "decay": 5e-3
+    "output_resolution": [2048, 4096]
 }

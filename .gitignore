@@ -3,3 +3,7 @@
 
 # Ignore build directories (top level only)
 /build*/
+
+# Viewer settings written by Polyscope / ImGui
+imgui.ini
+.polyscope.ini

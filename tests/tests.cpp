@@ -2,13 +2,15 @@
  * @file        tests.cpp
  *
  * @brief       Self-contained test suite (no external framework), driven by CTest.
- *              Usage: IFSTests <mesh|geodesics|walk|traversal|image|all>
+ *              Usage: IFSTests <mesh|geodesics|walk|traversal|image|config|points|all>
  *
  * @author      Filippo Maggioli (maggioli.filippo@gmail.com)
  *
  * @date        2026-12-13
  */
+#include <ifs/3d/config3d.hpp>
 #include <ifs/3d/mesh.hpp>
+#include <ifs/3d/pointcloud.hpp>
 #include <ifs/3d/geodesics.hpp>
 #include <ifs/3d/expuv.hpp>
 #include <ifs/3d/particle.hpp>
@@ -21,11 +23,15 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <iostream>
 #include <map>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -315,6 +321,179 @@ void TestImage()
     fs::remove(Out, ec);
 }
 
+// Configuration files: samples parse, save/load round trip, placement options
+void TestConfig()
+{
+    namespace fs = std::filesystem;
+    for (const auto& Entry : fs::directory_iterator(fs::path(IFS_SAMPLES_DIR) / "3d"))
+    {
+        if (Entry.path().extension() != ".json")
+            continue;
+        try
+        {
+            ifs::Config3D C = ifs::Config3D::Load(Entry.path().string());
+            CHECK(fs::exists(fs::u8path(C.InputMeshResolved)),
+                  Entry.path().filename().string() << ": mesh path must resolve relative to the config");
+            CHECK(!C.ManualAttractors(), Entry.path().filename().string() << ": automatic placement");
+        }
+        catch (const std::exception& e)
+        {
+            CHECK(false, Entry.path().filename().string() << ": " << e.what());
+        }
+    }
+
+    ifs::Config3D A;
+    A.InputMesh = "mesh.obj";
+    A.NumParticles = 1234;
+    A.NumIterations = 56;
+    A.SourceTri = 7;
+    A.NumAttractors = 5;
+    A.PatternScale = 2.5;
+    A.StartAngle = 36.0;
+    A.AttractionFactor = 0.382;
+    A.SimType = ifs::SimulationType::AVOID_OPPOSITE;
+    A.Method = ifs::GeodesicMethod::HEAT;
+    A.HeatTimeScale = 2.0;
+    A.AccumulateFrom = 10;
+    A.Seed = 3;
+    A.OutputFiles = { "a.png", "b.png" };
+    A.OutputResolutions = { 512, 1024 };
+    ifs::Config3D B = ifs::Config3D::FromJSONString(A.ToJSONString(), "");
+    CHECK(B.InputMesh == A.InputMesh && B.NumParticles == A.NumParticles && B.NumIterations == A.NumIterations &&
+          B.SourceTri == A.SourceTri && B.NumAttractors == A.NumAttractors && B.PatternScale == A.PatternScale &&
+          B.StartAngle == A.StartAngle && B.AttractionFactor == A.AttractionFactor && B.SimType == A.SimType &&
+          B.Method == A.Method && B.HeatTimeScale == A.HeatTimeScale && B.AccumulateFrom == A.AccumulateFrom &&
+          B.Seed == A.Seed && B.OutputFiles == A.OutputFiles && B.OutputResolutions == A.OutputResolutions &&
+          !B.ManualAttractors(),
+          "automatic configuration round trip");
+
+    A.Attractors = { 3, 1, 4 };
+    A.SourceTri = -1;
+    B = ifs::Config3D::FromJSONString(A.ToJSONString(), "");
+    CHECK(B.Attractors == A.Attractors && B.SourceTri == -1, "manual configuration round trip");
+
+    bool Threw = false;
+    try { ifs::Config3D::FromJSONString("{\"input_mesh\": \"m.obj\", \"num_parts\": 10}", ""); }
+    catch (const std::exception&) { Threw = true; }
+    CHECK(Threw, "missing required fields must be reported");
+    ifs::Config3D Lax = ifs::Config3D::FromJSONString("{\"num_parts\": 10}", "", false);
+    CHECK(Lax.NumParticles == 10 && Lax.OutputFiles.empty(), "non-strict loading keeps defaults");
+
+    // Placement: rotating by a full sector gives the same attractors, shifted by one
+    ifs::Mesh M(Sample("pocket.obj"));
+    ifs::GeodesicSolver Solver(M, ifs::GeodesicMethod::FAST_MARCHING);
+    ifs::ExpMapUV Src(Solver, 12524);
+    auto P0 = ifs::IFS3D::PlaceAttractors(Src, 5, 2.0, 0.0);
+    auto P1 = ifs::IFS3D::PlaceAttractors(Src, 5, 2.0, 2.0 * ifs::PI / 5.0);
+    double MaxErr = 0.0;
+    for (int i = 0; i < 5; ++i)
+        MaxErr = std::max(MaxErr, (P0[(i + 1) % 5].Position3D(M) - P1[i].Position3D(M)).norm());
+    CHECK(MaxErr < 1e-6 * M.MeanEdgeLength() + 1e-9, "start angle of one sector must shift the attractors");
+    auto P2 = ifs::IFS3D::PlaceAttractors(Src, 5, 2.0, 0.3);
+    CHECK((P2[0].Position3D(M) - P0[0].Position3D(M)).norm() > 0.1 * M.MeanEdgeLength(),
+          "a different start angle must move the attractors");
+
+    // Manual attractors and precomputed maps
+    ifs::IFS3D Manual(M, std::vector<int>{ 100, 2000, 12524 }, 0.5, ifs::GeodesicMethod::FAST_MARCHING);
+    CHECK(Manual.NumAttractors() == 3 && Manual.GetSource() == 100, "manual attractors start at the first one");
+    ifs::IFS3D FromMaps(M, ifs::IFS3D::ComputeMaps(Solver, { 5, 6 }), 0.5, 42);
+    CHECK(FromMaps.NumAttractors() == 2 && FromMaps.GetSource() == 42 && FromMaps.GetAttractor(1).GetSource() == 6,
+          "attractors from precomputed maps");
+    ifs::Simulation3D Sim(Manual, 1000, ifs::SimulationType::REGULAR, 0);
+    Sim.ApplySteps(20);
+    CHECK(Sim.NumIrregularMoves() == 0, "simulation with manual attractors");
+}
+
+// Meshes without UVs and point cloud export
+void TestPointCloud()
+{
+    namespace fs = std::filesystem;
+    ifs::Mesh Full(Sample("bird.obj"));
+    CHECK(Full.HasUV(), "the sample mesh has UVs");
+    ifs::Mesh M(Full.Vertices(), Full.Triangles());
+    CHECK(!M.HasUV(), "a mesh built from vertices and triangles has no UVs");
+
+    ifs::IFS3D Sys(M, 140, 4, 1.0, 0.5, ifs::GeodesicMethod::FAST_MARCHING);
+    ifs::Simulation3D Sim(Sys, 500, ifs::SimulationType::REGULAR, 0);
+    Sim.ApplySteps(20);
+    CHECK(Sim.NumIrregularMoves() == 0, "simulation on a mesh without UVs");
+    bool Threw = false;
+    try { ifs::TextureAccumulator Acc(M, { 64 }); }
+    catch (const std::exception&) { Threw = true; }
+    CHECK(Threw, "baking textures without UVs must be reported");
+
+    const Eigen::MatrixXd P = Sim.GetPositions();
+    for (const char* Ext : { ".ply", ".obj", ".xyz" })
+    {
+        fs::path Out = fs::temp_directory_path() / (std::string("ifs_test_points") + Ext);
+        ifs::ExportPointCloud(Out.string(), Sim);
+        std::ifstream In(Out, std::ios::binary);
+        std::stringstream ss;
+        ss << In.rdbuf();
+        const std::string S = ss.str();
+        In.close();
+        if (std::string(Ext) == ".ply")
+        {
+            const std::string End = "end_header\n";
+            size_t h = S.find(End);
+            CHECK(h != std::string::npos && S.find("element vertex 500\n") != std::string::npos, "PLY header");
+            CHECK(h != std::string::npos && S.size() - (h + End.size()) == 500u * 28u, "PLY payload size");
+            if (h != std::string::npos && S.size() >= h + End.size() + 28)
+            {
+                float xyz[3];
+                int32_t Face;
+                std::memcpy(xyz, S.data() + h + End.size(), 12);
+                std::memcpy(&Face, S.data() + h + End.size() + 12, 4);
+                CHECK(std::abs(xyz[0] - P(0, 0)) < 1e-4 && std::abs(xyz[2] - P(0, 2)) < 1e-4 &&
+                      Face == Sim.GetParticle(0).GetTriangle(), "PLY first point");
+            }
+        }
+        else
+        {
+            std::istringstream Lines(S);
+            std::string Line;
+            int Count = 0;
+            double x = 0, y = 0, z = 0;
+            while (std::getline(Lines, Line))
+            {
+                if (Line.empty())
+                    continue;
+                std::istringstream L(Line);
+                if (std::string(Ext) == ".obj")
+                {
+                    std::string Tag;
+                    L >> Tag;
+                    CHECK(Tag == "v", "OBJ vertex tag");
+                }
+                if (Count == 0)
+                    L >> x >> y >> z;
+                ++Count;
+            }
+            CHECK(Count == 500, Ext << " point count");
+            CHECK(std::abs(x - P(0, 0)) < 1e-6 && std::abs(y - P(0, 1)) < 1e-6 && std::abs(z - P(0, 2)) < 1e-6,
+                  Ext << " first point");
+        }
+        std::error_code ec;
+        fs::remove(Out, ec);
+    }
+    Threw = false;
+    try { ifs::ExportPointCloud((fs::temp_directory_path() / "ifs_points.png").string(), Sim); }
+    catch (const std::exception&) { Threw = true; }
+    CHECK(Threw, "unsupported point cloud formats must be reported");
+
+    // Configurations may ask only for the point cloud
+    ifs::Config3D C = ifs::Config3D::FromJSONString(
+        "{\"input_mesh\": \"m.obj\", \"num_parts\": 10, \"num_iters\": 5, \"source_tri\": 0, "
+        "\"output_points\": \"p.ply\"}", "");
+    CHECK(C.OutputFiles.empty() && C.OutputResolutions.empty() && C.OutputPoints == "p.ply", "points-only configuration");
+    ifs::Config3D D = ifs::Config3D::FromJSONString(C.ToJSONString(), "");
+    CHECK(D.OutputPoints == "p.ply" && D.OutputFiles.empty(), "points-only configuration round trip");
+    Threw = false;
+    try { ifs::Config3D::FromJSONString("{\"input_mesh\": \"m.obj\", \"num_parts\": 10, \"num_iters\": 5, \"source_tri\": 0}", ""); }
+    catch (const std::exception&) { Threw = true; }
+    CHECK(Threw, "a configuration without outputs must be reported");
+}
+
 } // anonymous namespace
 
 
@@ -326,6 +505,8 @@ int main(int argc, char** argv)
         { "walk", TestWalk },
         { "traversal", TestTraversal },
         { "image", TestImage },
+        { "config", TestConfig },
+        { "points", TestPointCloud },
     };
     std::string Which = argc > 1 ? argv[1] : "all";
     bool Ran = false;

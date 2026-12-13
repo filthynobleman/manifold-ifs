@@ -18,6 +18,9 @@ This implementation relies on the following libraries, which are included as sub
 - [JSON for Modern C++](https://json.nlohmann.me/)
 - [single-file public domain libraries for C/C++ (a.k.a. *stb*)](https://github.com/nothings/stb)
 
+The interactive viewer uses [Polyscope](https://polyscope.run/), which CMake downloads at configure time (set `IFS_BUILD_GUI=OFF` to skip it).
+On Linux, the viewer needs the X11 and OpenGL development packages (e.g., `sudo apt install xorg-dev libgl1-mesa-dev` on Debian/Ubuntu).
+
 The code is built and tested with MSVC (Windows), GCC and Clang (Linux), and AppleClang (macOS); see `.github/workflows/build.yml`.
 
 
@@ -49,6 +52,7 @@ The following CMake options are available.
 - `IFS_ENABLE_LTO` (default `ON`): link-time optimization, when supported.
 - `IFS_NATIVE_ARCH` (default `OFF`): optimize for the CPU of the build machine (the binaries are not portable).
 - `IFS_BUILD_TESTS` (default `ON`): build the test suite, which can be run with `ctest -C release` from the build directory.
+- `IFS_BUILD_GUI` (default `ON`): build the interactive viewer `IFS3DGUI`. Polyscope is fetched from GitHub; to build offline, point `FETCHCONTENT_SOURCE_DIR_POLYSCOPE` to a local clone (with its submodules). On machines without X11 headers, `-DPOLYSCOPE_BACKEND_OPENGL3_GLFW=OFF` builds a viewer that can only run headless (`--backend openGL_mock`).
 
 
 ## Usage
@@ -74,14 +78,17 @@ Sample configuration files are provided in `<project_root_dir>/samples/2d`.
 
 ### Surface IFS (3D)
 The executable `IFS3D[.exe]` takes in input a JSON file with the following attributes.
-- `input_mesh` is a path to a UV parametrized mesh file in OBJ format.
+- `input_mesh` is a path to a mesh file in OBJ format. A UV parametrization is needed to bake textures; without it, only `output_points` can be written.
 - `source_tri` is the 0-based index of the source triangle used as geodesic center of the fractal shape.
 - `num_attractors` specifies the number of attraction points, which are chosen equally spaced around the source triangle. If not specified, `3` is used.
 - `pattern_scale` specifies the geodesic distance of the attraction points from the source triangle. If not specified, `1` is used.
+- `start_angle` is the angle, in degrees, of the first attraction point around the source triangle, measured from the triangle's first edge. If not specified, `0` is used.
+- `attractors` is a list of 0-based triangle indices where the attraction points are placed manually. When given, `num_attractors`, `pattern_scale` and `start_angle` are ignored, and `source_tri` is optional: it is only the triangle where particles start (by default, the first attractor). The order of the list matters for `avoid_neighbor` and `avoid_opposite`.
 - `attraction_factor` is a scalar value determining how much each attraction point should attract the particles. If not specified, `1/3` is used.
 - `simulation_type` determines the type of rulefor the chaos game.
   * `regular` is a standard chaos game and perfectly simulates the base IFS.
   * `no_duplicate` avoids choosing the same attractor twice in a row.
+  * `avoid_neighbor` and `avoid_opposite` restrict the choice based on the previous attractors and their position in the list.
 - `geodesic_method` determines how geodesic distances and exponential maps are computed. If not specified, `exact` is used.
   * `exact` uses exact polyhedral geodesics. It is the most accurate, but also the slowest option, with a cost growing superlinearly with the mesh size.
   * `heat` uses the [heat method](https://doi.org/10.1145/2516971.2516977). The linear systems are factorized once and shared among all the attractors, so each additional map costs two sparse back-substitutions.
@@ -89,14 +96,32 @@ The executable `IFS3D[.exe]` takes in input a JSON file with the following attri
 - `heat_time_scale` scales the diffusion time of the heat method (`t = heat_time_scale * h^2`, with `h` the mean edge length). Larger values give smoother, but less accurate, distances. If not specified, `1` is used.
 - `accumulate_from` is the iteration from which particles are splatted into the texture at every step, instead of only at the end. Since the chaos game converges in a few tens of iterations, this gives a dense texture with orders of magnitude fewer particles. If not specified, only the final positions are used.
 - `seed` initializes the random states of the particles. If not specified, `0` is used.
-- `output_file` is the path to the output image texture file. It can be a list, in which case multiple values for `output_resolution` should be specified.
+- `output_file` is the path to the output image texture file. It can be a list, in which case multiple values for `output_resolution` should be specified. Requires a mesh with UVs.
 - `output_resolution` is the resolution of the output texture. It can be a list, allowing to save the texture at multiple resolutions. If not specified, `4096` is used.
+- `output_points` is the path of a point cloud with the final particle positions. The format follows the extension: `.ply` (binary, with the triangle index and barycentric coordinates of each particle as extra properties), `.obj` or `.xyz`. At least one of `output_file` and `output_points` must be given.
 - `num_parts` is the number of particles to simulate. 
 - `num_iters` is the number of iterations of chaos game.
 
-Paths to input meshes are resolved relative to the current working directory first, and then relative to the folder containing the configuration file.
+Paths to input meshes are resolved relative to the current working directory first, and then relative to the folder containing the configuration file and its parent folders.
 
 Sample configuration files are provided in `<project_root_dir>/samples/3d`.
+
+### Interactive viewer
+> [!NOTE] 
+> The interactive viewer application was implemented with the assistance of an AI coding agent.
+
+The executable `IFS3DGUI[.exe]` shows the mesh and gives access to every parameter of the 3D configuration files.
+```sh
+IFS3DGUI [config.json | mesh.obj]
+```
+- **Files**: load a mesh or a configuration, and save the current parameters as a configuration that `IFS3D` can run.
+- **Attractors**, *around source*: shift + click on the mesh sets the source triangle; the number of attractors, the pattern scale and the start angle update the attractors live (only the source map is needed, and it is cached). The source distance and log map can be inspected as quantities of the mesh. *Convert to manual attractors* copies the current placement to the manual mode.
+- **Attractors**, *manual*: shift + click on the mesh adds an attractor; attractors can be reordered, removed or typed in. Optionally, a start triangle for the particles can be set.
+- **Parameters**: attraction factor, simulation type, geodesic method (and heat time scale), particles, iterations, accumulation, seed.
+- **Simulation**: geodesic maps are computed in the background and cached per triangle, so re-running with the same attractors is immediate. The simulation advances a few iterations per frame (it can be paused or stepped); a subset of the particles and the accumulated texture are shown on the mesh.
+- **Output**: texture files and resolutions, and the point cloud path; *Export textures* writes the textures of the last run, *Export particles* writes the particle positions (also while a run is paused). On meshes without UVs, everything related to textures is disabled.
+
+`IFS3DGUI config.json --snapshot <prefix>` runs a scripted session and saves screenshots (used for testing; add `--backend openGL_mock` to run without a display).
 
 #### Performance tips
 - Particles move along straight lines of the attractors' exponential maps, so the cost of each iteration is proportional to the number of triangles each particle crosses. Finer meshes are slower to simulate.

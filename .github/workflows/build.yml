@@ -35,6 +35,10 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Install GUI dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xorg-dev libgl1-mesa-dev
+
       - name: Install OpenMP (Linux clang)
         if: matrix.os == 'ubuntu-latest' && matrix.compiler == 'clang'
         run: sudo apt-get update && sudo apt-get install -y libomp-dev
@@ -66,3 +70,11 @@ jobs:
           $EXE_DIR/IFS2D ../samples/2d/example-00.json
           $EXE_DIR/IFS3D ../tests/configs/smoke-3d.json
           test -s smoke-3d.png
+
+      - name: Smoke run (GUI, scripted session without a display)
+        shell: bash
+        working-directory: build
+        run: |
+          EXE_DIR=.
+          if [ -d Release ]; then EXE_DIR=Release; fi
+          $EXE_DIR/IFS3DGUI ../tests/configs/smoke-3d.json --backend openGL_mock --snapshot gui-smoke

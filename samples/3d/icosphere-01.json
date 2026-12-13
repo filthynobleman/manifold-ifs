@@ -12,6 +12,5 @@
     "simulation_type": "regular",
 
     "output_file": ["./icosphere-triangle-2048.png", "./icosphere-triangle-4096.png"],
-    "output_resolution": [2048, 4096],
-    "decay": 5e-3
+    "output_resolution": [2048, 4096]
 }

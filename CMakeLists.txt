@@ -7,6 +7,7 @@ option(IFS_USE_OPENMP   "Parallelize with OpenMP when available"                
 option(IFS_ENABLE_LTO   "Enable link-time optimization when supported"           ON)
 option(IFS_NATIVE_ARCH  "Optimize for the CPU of the build machine (not portable)" OFF)
 option(IFS_BUILD_TESTS  "Build the test suite"                                   ON)
+option(IFS_BUILD_GUI    "Build the interactive viewer (fetches Polyscope)"       ON)
 
 
 # Single-config generators (Makefiles, Ninja) default to an unoptimized build,
@@ -74,6 +75,28 @@ if (IFS_NATIVE_ARCH)
 endif()
 
 
+# Polyscope (GUI only): fetched at configure time. To build offline, point
+# FETCHCONTENT_SOURCE_DIR_POLYSCOPE to a local checkout (with its submodules).
+# Added before the LTO settings so that Polyscope and its dependencies build as usual.
+if (IFS_BUILD_GUI)
+    include(FetchContent)
+    set(POLYSCOPE_BACKEND_OPENGL3_EGL OFF CACHE STRING "" FORCE)
+    FetchContent_Declare(polyscope
+        GIT_REPOSITORY https://github.com/nmwsharp/polyscope.git
+        GIT_TAG        v2.6.1
+        GIT_SHALLOW    TRUE
+        GIT_PROGRESS   TRUE)
+    message(STATUS "Fetching Polyscope (set IFS_BUILD_GUI=OFF to skip the GUI)...")
+    FetchContent_MakeAvailable(polyscope)
+    # Headless builds (-DPOLYSCOPE_BACKEND_OPENGL3_GLFW=OFF, mock backend only, no X11
+    # needed): Polyscope then forgets the include folders of its ImGui add-ons.
+    if (NOT POLYSCOPE_BACKEND_OPENGL3_GLFW AND TARGET imgui)
+        target_include_directories(imgui PUBLIC "${polyscope_SOURCE_DIR}/deps/imgui/implot"
+                                                "${polyscope_SOURCE_DIR}/deps/imgui/ImGuizmo")
+    endif()
+endif()
+
+
 if (IFS_ENABLE_LTO)
     include(CheckIPOSupported)
     check_ipo_supported(RESULT IFS_IPO_SUPPORTED OUTPUT IFS_IPO_MESSAGE LANGUAGES CXX)
@@ -99,6 +122,8 @@ add_library(IFS_3D STATIC   "${CMAKE_CURRENT_SOURCE_DIR}/src/3d/mesh.cpp"
                             "${CMAKE_CURRENT_SOURCE_DIR}/src/3d/ifs3d.cpp"
                             "${CMAKE_CURRENT_SOURCE_DIR}/src/3d/expuv.cpp"
                             "${CMAKE_CURRENT_SOURCE_DIR}/src/3d/simulation3d.cpp"
+                            "${CMAKE_CURRENT_SOURCE_DIR}/src/3d/config3d.cpp"
+                            "${CMAKE_CURRENT_SOURCE_DIR}/src/3d/pointcloud.cpp"
                             "${CMAKE_CURRENT_SOURCE_DIR}/src/utils/baker.cpp")
 target_link_libraries(IFS_3D PUBLIC IFS_UTILS)
 
@@ -112,6 +137,11 @@ target_link_libraries(IFS2D PRIVATE IFS_2D)
 
 add_executable(IFS3D "${CMAKE_CURRENT_SOURCE_DIR}/src/apps/ifs3d.cpp")
 target_link_libraries(IFS3D PRIVATE IFS_3D)
+
+if (IFS_BUILD_GUI)
+    add_executable(IFS3DGUI "${CMAKE_CURRENT_SOURCE_DIR}/src/apps/ifs3d_gui.cpp")
+    target_link_libraries(IFS3DGUI PRIVATE IFS_3D polyscope)
+endif()
 
 
 # Tests

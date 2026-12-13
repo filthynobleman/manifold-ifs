@@ -7,6 +7,8 @@
  *
  * @date        2026-02-03
  */
+#include <ifs/3d/config3d.hpp>
+#include <ifs/3d/pointcloud.hpp>
 #include <ifs/3d/particle.hpp>
 #include <ifs/3d/simulation3d.hpp>
 #include <ifs/3d/geodesics.hpp>
@@ -14,35 +16,17 @@
 #include <ifs/utils/io.hpp>
 #include <ifs/utils/baker.hpp>
 
-#include <nlohmann/json.hpp>
-
 #include <algorithm>
-#include <cctype>
 #include <chrono>
-#include <filesystem>
-#include <fstream>
 #include <iostream>
+#include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
-
-namespace fs = std::filesystem;
 
 
 namespace
 {
-
-// Input paths are looked up relative to the working directory first (as before),
-// then relative to the folder containing the configuration file.
-std::string ResolveInput(const std::string& Path, const fs::path& ConfigDir)
-{
-    fs::path p(Path);
-    if (p.is_absolute() || fs::exists(p))
-        return p.string();
-    fs::path q = ConfigDir / p;
-    if (fs::exists(q))
-        return q.string();
-    return p.string();
-}
 
 class Timer
 {
@@ -65,168 +49,69 @@ int main(int argc, const char* const argv[])
         return EXIT_FAILURE;
     }
 
-    std::ifstream Stream(argv[1]);
-    if (!Stream.is_open())
-    {
-        std::cerr << "Cannot open configuration file " << argv[1] << '.' << std::endl;
-        return EXIT_FAILURE;
-    }
-    nlohmann::json j;
+    ifs::Config3D Cfg;
     try
     {
-        j = nlohmann::json::parse(Stream);
+        Cfg = ifs::Config3D::Load(argv[1]);
     }
     catch (const std::exception& e)
     {
-        std::cerr << "Cannot parse " << argv[1] << ": " << e.what() << std::endl;
-        return EXIT_FAILURE;
-    }
-    Stream.close();
-    const fs::path ConfigDir = fs::absolute(fs::path(argv[1])).parent_path();
-
-    if (!j.contains("input_mesh"))
-    {
-        std::cerr << "JSON file does not specify the input mesh." << std::endl;
-        return EXIT_FAILURE;
-    }
-    std::string MeshFile = ResolveInput(j["input_mesh"].get<std::string>(), ConfigDir);
-    if (!j.contains("source_tri"))
-    {
-        std::cerr << "JSON file does not specify a source triangle." << std::endl;
-        return EXIT_FAILURE;
-    }
-
-    if (!j.contains("num_parts"))
-    {
-        std::cerr << "JSON file does not specify the number of particles." << std::endl;
-        return EXIT_FAILURE;
-    }
-    int NParts = j["num_parts"];
-    if (!j.contains("num_iters"))
-    {
-        std::cerr << "JSON file does not specify the number of iterations." << std::endl;
-        return EXIT_FAILURE;
-    }
-    int NIters = j["num_iters"];
-
-    int SrcTri = j["source_tri"];
-    int NVerts = 3;
-    if (j.contains("num_attractors"))
-        NVerts = j["num_attractors"];
-    double Scale = 1;
-    if (j.contains("pattern_scale"))
-        Scale = j["pattern_scale"];
-    double AttrFac = 1.0 / 3.0;
-    if (j.contains("attraction_factor"))
-        AttrFac = j["attraction_factor"];
-    ifs::SimulationType SimType = ifs::SimulationType::REGULAR;
-    if (j.contains("simulation_type"))
-    {
-        std::string SimTypeStr = j["simulation_type"];
-        std::transform(SimTypeStr.begin(),
-                       SimTypeStr.end(),
-                       SimTypeStr.begin(),
-                       [] (unsigned char c) { return (char)std::tolower(c); });
-        if (SimTypeStr == "regular")
-            SimType = ifs::SimulationType::REGULAR;
-        else if (SimTypeStr == "no_duplicate")
-            SimType = ifs::SimulationType::NO_DUPLICATE;
-        else if (SimTypeStr == "avoid_neighbor")
-            SimType = ifs::SimulationType::AVOID_NEIGHBOR;
-        else if (SimTypeStr == "avoid_opposite")
-            SimType = ifs::SimulationType::AVOID_OPPOSITE;
-        else
-        {
-            std::cerr << "JSON file specifies an invalid simulation type." << std::endl;
-            return EXIT_FAILURE;
-        }
-    }
-
-    // Geodesic method
-    ifs::GeodesicMethod Method = ifs::GeodesicMethod::EXACT;
-    if (j.contains("geodesic_method"))
-    {
-        try
-        {
-            Method = ifs::ParseGeodesicMethod(j["geodesic_method"].get<std::string>());
-        }
-        catch (const std::exception& e)
-        {
-            std::cerr << e.what() << std::endl;
-            return EXIT_FAILURE;
-        }
-    }
-    double HeatTimeScale = 1.0;
-    if (j.contains("heat_time_scale"))
-        HeatTimeScale = j["heat_time_scale"];
-
-    // Iteration from which particles are splatted into the textures at every step.
-    // By default only the final positions are baked (original behavior).
-    int AccumFrom = NIters;
-    if (j.contains("accumulate_from"))
-        AccumFrom = std::max(0, std::min(NIters, j["accumulate_from"].get<int>()));
-    int Seed = 0;
-    if (j.contains("seed"))
-        Seed = j["seed"];
-
-    if (!j.contains("output_file"))
-    {
-        std::cerr << "JSON file does not specify the output filename." << std::endl;
-        return EXIT_FAILURE;
-    }
-    std::vector<std::string> OutFile;
-    if (!j["output_file"].is_array())
-        OutFile.emplace_back(j["output_file"]);
-    else
-        OutFile = j["output_file"].get<std::vector<std::string>>();
-    std::vector<size_t> OutRes = { 4096 };
-    if (j.contains("output_resolution"))
-    {
-        if (!j["output_resolution"].is_array())
-            OutRes[0] = j["output_resolution"];
-        else
-        {
-            OutRes.clear();
-            for (size_t i = 0; i < j["output_resolution"].size(); ++i)
-                OutRes.emplace_back(j["output_resolution"][i]);
-        }
-    }
-    if (OutFile.size() != OutRes.size())
-    {
-        std::cerr << "The number of output files does not match the number of output resolutions." << std::endl;
+        std::cerr << argv[1] << ": " << e.what() << std::endl;
         return EXIT_FAILURE;
     }
 
     try
     {
         Timer T;
-        ifs::Mesh M(MeshFile);
-        std::cout << "Loaded " << MeshFile << " (" << M.NumVertices() << " vertices, "
+        ifs::Mesh M(Cfg.InputMeshResolved);
+        std::cout << "Loaded " << Cfg.InputMeshResolved << " (" << M.NumVertices() << " vertices, "
                   << M.NumTriangles() << " triangles) in " << T.Seconds() << " s." << std::endl;
         if (M.NumNonManifoldEdges() > 0)
             std::cout << "  Warning: " << M.NumNonManifoldEdges()
                       << " non-manifold edges are treated as boundaries." << std::endl;
+        // Textures need a UV map; without one, only the point cloud (if any) is written
+        const bool Bake = M.HasUV() && !Cfg.OutputFiles.empty();
+        if (!M.HasUV() && !Cfg.OutputFiles.empty())
+        {
+            if (Cfg.OutputPoints.empty())
+                throw std::runtime_error("The mesh has no UV map: textures cannot be baked. "
+                                         "Set \"output_points\" to export the particles as a point cloud instead.");
+            std::cout << "  Warning: the mesh has no UV map, textures will not be baked." << std::endl;
+        }
 
         T = Timer();
-        ifs::IFS3D Sys(M, SrcTri, NVerts, Scale, AttrFac, Method, HeatTimeScale);
-        std::cout << "Computed " << Sys.NumAttractors() << " attractor maps (" << ifs::ToString(Method)
+        std::unique_ptr<ifs::IFS3D> Sys;
+        if (Cfg.ManualAttractors())
+            Sys = std::make_unique<ifs::IFS3D>(M, Cfg.Attractors, Cfg.AttractionFactor, Cfg.Method,
+                                               Cfg.HeatTimeScale, Cfg.SourceTri);
+        else
+            Sys = std::make_unique<ifs::IFS3D>(M, Cfg.SourceTri, Cfg.NumAttractors, Cfg.PatternScale,
+                                               Cfg.AttractionFactor, Cfg.Method, Cfg.HeatTimeScale,
+                                               Cfg.StartAngle * ifs::PI / 180.0);
+        std::cout << "Computed " << Sys->NumAttractors() << " attractor maps (" << ifs::ToString(Cfg.Method)
                   << " geodesics) in " << T.Seconds() << " s." << std::endl;
 
-        ifs::Simulation3D Sim(Sys, NParts, SimType, Seed);
-        ifs::TextureAccumulator Acc(M, OutRes);
+        const int NParts = Cfg.NumParticles;
+        const int NIters = Cfg.NumIterations;
+        const int AccumFrom = Cfg.AccumulationStart();
+        ifs::Simulation3D Sim(*Sys, NParts, Cfg.SimType, Cfg.Seed);
+        std::unique_ptr<ifs::TextureAccumulator> Acc;
+        if (Bake)
+            Acc = std::make_unique<ifs::TextureAccumulator>(M, Cfg.OutputResolutions);
 
         T = Timer();
         int Report = std::max(1, NIters / 10);
         for (int k = 0; k < NIters; ++k)
         {
             Sim.ApplyStep();
-            if (k + 1 > AccumFrom && k + 1 < NIters)
-                Acc.Splat(Sim);
+            if (Acc && k + 1 > AccumFrom && k + 1 < NIters)
+                Acc->Splat(Sim);
             if ((k + 1) % Report == 0 || k + 1 == NIters)
                 std::cout << "  Iteration " << (k + 1) << '/' << NIters
                           << " (" << T.Seconds() << " s)" << std::endl;
         }
-        Acc.Splat(Sim);
+        if (Acc)
+            Acc->Splat(Sim);
         std::cout << "Simulated " << NParts << " particles for " << NIters << " iterations in "
                   << T.Seconds() << " s." << std::endl;
 
@@ -240,12 +125,17 @@ int main(int argc, const char* const argv[])
             std::cout << " (out of " << (long long)NParts * NIters << ")" << std::endl;
         }
 
-        for (size_t i = 0; i < OutFile.size(); ++i)
+        for (size_t i = 0; Acc && i < Cfg.OutputFiles.size(); ++i)
         {
-            if (!Acc.GetImage(i).Export(OutFile[i]))
-                std::cerr << "Cannot write " << OutFile[i] << '.' << std::endl;
+            if (!Acc->GetImage(i).Export(Cfg.OutputFiles[i]))
+                std::cerr << "Cannot write " << Cfg.OutputFiles[i] << '.' << std::endl;
             else
-                std::cout << "Texture exported to " << OutFile[i] << '.' << std::endl;
+                std::cout << "Texture exported to " << Cfg.OutputFiles[i] << '.' << std::endl;
+        }
+        if (!Cfg.OutputPoints.empty())
+        {
+            ifs::ExportPointCloud(Cfg.OutputPoints, Sim);
+            std::cout << "Particles exported to " << Cfg.OutputPoints << '.' << std::endl;
         }
     }
     catch (const std::exception& e)

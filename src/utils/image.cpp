@@ -10,8 +10,12 @@
 #include <ifs/utils/image.hpp>
 
 
+// Private (static) stb implementation: avoids clashes with other copies of stb
+// linked into the same executable (e.g. the one bundled with Polyscope).
+#define STB_IMAGE_STATIC
 #define STB_IMAGE_IMPLEMENTATION
 #include <stb_image.h>
+#define STB_IMAGE_WRITE_STATIC
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include <stb_image_write.h>
 

@@ -30,6 +30,12 @@ ifs::TextureAccumulator::TextureAccumulator(const ifs::Mesh &M,
     }
 }
 
+void ifs::TextureAccumulator::Clear()
+{
+    for (auto& B : m_Buffers)
+        std::fill(B.begin(), B.end(), (unsigned char)0);
+}
+
 void ifs::TextureAccumulator::Splat(const ifs::Simulation3D &Sim)
 {
     const Eigen::MatrixXi& TUV = m_Mesh.UVTris();
@@ -73,10 +79,8 @@ ifs::Image ifs::TextureAccumulator::GetImage(size_t i) const
 
 ifs::Image ifs::BakeSimulationTexture(const ifs::Mesh &M,
                                       const ifs::Simulation3D &Sim,
-                                      double Decay,
                                       size_t TexSize)
 {
-    (void)Decay;
     ifs::TextureAccumulator Acc(M, { TexSize });
     Acc.Splat(Sim);
     return Acc.GetImage(0);

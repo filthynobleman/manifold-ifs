@@ -1,33 +1,36 @@
 /**
  * @file        utils.hpp
- * 
- * @brief       
- * 
+ *
+ * @brief
+ *
  * @author      Filippo Maggioli (maggioli.filippo@gmail.com)
- * 
+ *
  * @date        2026-02-01
  */
 #pragma once
 
+// Windows headers define min/max macros that clash with std::min/std::max
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
+#ifndef _USE_MATH_DEFINES
 #define _USE_MATH_DEFINES
-#include <math.h>
+#endif
+#include <cmath>
 
 #include <Eigen/Dense>
 
 #include <ifs/utils/image.hpp>
 #include <ifs/utils/io.hpp>
 
-namespace Eigen
-{
-    
-inline Eigen::internal::all_t all = Eigen::placeholders::all;
-
-} // namespace Eigen
-
 
 namespace ifs
 {
+
+// Portable replacement for M_PI, which is not part of the C++ standard
+// and is not defined by every toolchain (e.g., MSVC without _USE_MATH_DEFINES
+// placed before the very first inclusion of <cmath>).
+constexpr double PI = 3.14159265358979323846;
 
 inline unsigned int RandHash(unsigned int State)
 {

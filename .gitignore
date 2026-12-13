@@ -1,5 +1,5 @@
 # Ignore VSCode files
 .vscode
 
-# Ignore build files 
-build*
+# Ignore build directories (top level only)
+/build*/

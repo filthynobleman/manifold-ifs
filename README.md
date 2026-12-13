@@ -5,11 +5,12 @@ This repository contains a sample implementation of the paper *Distance-based it
 
 
 ## Requirements
-The building process is completely handled with [CMake](https://cmake.org/). It has been tested with version 3.23, but some older version could work as well.
+The building process is completely handled with [CMake](https://cmake.org/) (version 3.16 or newer).
 
 Building requires a working C++ compiler, compliant with the standard C++17.
 
 While [OpenMP](https://www.openmp.org/) is not a strict requirement, installing it is highly suggested for performance.
+On macOS, install it with `brew install libomp`: it is picked up automatically.
 
 This implementation relies on the following libraries, which are included as submodules for convenience:
 - [Eigen](https://nanobind.readthedocs.io/en/latest/eigen.html)
@@ -17,17 +18,22 @@ This implementation relies on the following libraries, which are included as sub
 - [JSON for Modern C++](https://json.nlohmann.me/)
 - [single-file public domain libraries for C/C++ (a.k.a. *stb*)](https://github.com/nothings/stb)
 
-> :warning: This repository should seamlessly work both on every OS, but it has been extensively tested only on Windows.
+The code is built and tested with MSVC (Windows), GCC and Clang (Linux), and AppleClang (macOS); see `.github/workflows/build.yml`.
 
 
 ## Building
+Clone with the submodules (or fetch them afterwards).
+```sh
+git submodule update --init --recursive
+```
+
 Create a build directory and move inside.
 ```sh
 mkdir build
 cd build
 ```
 
-Configure the source file and build with CMake. Using release mode is **strongly** encouraged.
+Configure the source file and build with CMake. Using release mode is **strongly** encouraged: single-configuration generators (Makefiles, Ninja) default to `Release` when no build type is given.
 ```sh
 cmake ..
 cmake --build . --config release
@@ -37,6 +43,12 @@ To speedup the building process, parallel compilation is also possible
 ```sh
 cmake --build . --config release --parallel
 ```
+
+The following CMake options are available.
+- `IFS_USE_OPENMP` (default `ON`): parallelize with OpenMP, when available.
+- `IFS_ENABLE_LTO` (default `ON`): link-time optimization, when supported.
+- `IFS_NATIVE_ARCH` (default `OFF`): optimize for the CPU of the build machine (the binaries are not portable).
+- `IFS_BUILD_TESTS` (default `ON`): build the test suite, which can be run with `ctest -C release` from the build directory.
 
 
 ## Usage
@@ -70,9 +82,24 @@ The executable `IFS3D[.exe]` takes in input a JSON file with the following attri
 - `simulation_type` determines the type of rulefor the chaos game.
   * `regular` is a standard chaos game and perfectly simulates the base IFS.
   * `no_duplicate` avoids choosing the same attractor twice in a row.
+- `geodesic_method` determines how geodesic distances and exponential maps are computed. If not specified, `exact` is used.
+  * `exact` uses exact polyhedral geodesics. It is the most accurate, but also the slowest option, with a cost growing superlinearly with the mesh size.
+  * `heat` uses the [heat method](https://doi.org/10.1145/2516971.2516977). The linear systems are factorized once and shared among all the attractors, so each additional map costs two sparse back-substitutions.
+  * `fmm` uses the fast marching method. It requires no precomputation and runs in O(n log n).
+- `heat_time_scale` scales the diffusion time of the heat method (`t = heat_time_scale * h^2`, with `h` the mean edge length). Larger values give smoother, but less accurate, distances. If not specified, `1` is used.
+- `accumulate_from` is the iteration from which particles are splatted into the texture at every step, instead of only at the end. Since the chaos game converges in a few tens of iterations, this gives a dense texture with orders of magnitude fewer particles. If not specified, only the final positions are used.
+- `seed` initializes the random states of the particles. If not specified, `0` is used.
 - `output_file` is the path to the output image texture file. It can be a list, in which case multiple values for `output_resolution` should be specified.
 - `output_resolution` is the resolution of the output texture. It can be a list, allowing to save the texture at multiple resolutions. If not specified, `4096` is used.
 - `num_parts` is the number of particles to simulate. 
 - `num_iters` is the number of iterations of chaos game.
 
+Paths to input meshes are resolved relative to the current working directory first, and then relative to the folder containing the configuration file.
+
 Sample configuration files are provided in `<project_root_dir>/samples/3d`.
+
+#### Performance tips
+- Particles move along straight lines of the attractors' exponential maps, so the cost of each iteration is proportional to the number of triangles each particle crosses. Finer meshes are slower to simulate.
+- With `exact` geodesics, the precomputation dominates on large meshes: `heat` and `fmm` are orders of magnitude faster.
+- Rather than simulating millions of particles, simulate a few thousands and set `accumulate_from` to a few tens of iterations.
+- At the end of each run, the number of particle movements that could not be completed (e.g., because a boundary edge was hit) is reported. Such movements never crash the simulation: the particle stops at the last valid position.

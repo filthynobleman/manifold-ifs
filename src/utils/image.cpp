@@ -16,8 +16,11 @@
 #include <stb_image_write.h>
 
 
-#include <sstream>
+#include <cstdlib>
 #include <cstring>
+#include <limits>
+#include <sstream>
+#include <stdexcept>
 
 
 ifs::Image::Image(const std::string &Filename)
@@ -47,11 +50,8 @@ ifs::Image::Image(int Width, int Height, int NCh)
     // If alpha, set all visible
     if (m_NCh == 4)
     {
-        for (int j = 0; j < m_Height; ++j)
-        {
-            for (int i = 0; i < m_Width; ++i)
-                m_Data[j * m_Width + i] = std::numeric_limits<unsigned char>::max();
-        }
+        for (size_t p = 0; p < (size_t)m_Width * (size_t)m_Height; ++p)
+            m_Data[4 * p + 3] = std::numeric_limits<unsigned char>::max();
     }
 }
 
@@ -84,6 +84,10 @@ ifs::Image::Image(ifs::Image &&Img)
 
 ifs::Image& ifs::Image::operator=(const ifs::Image &Img)
 {
+    if (this == &Img)
+        return *this;
+    std::free(m_Data);
+    m_Data = nullptr;
     m_Width = Img.m_Width;
     m_Height = Img.m_Height;
     m_NCh = Img.m_NCh;
@@ -108,6 +112,9 @@ ifs::Image& ifs::Image::operator=(const ifs::Image &Img)
 
 ifs::Image& ifs::Image::operator=(ifs::Image &&Img)
 {
+    if (this == &Img)
+        return *this;
+    std::free(m_Data);
     m_Width = Img.m_Width;
     m_Height = Img.m_Height;
     m_NCh = Img.m_NCh;
@@ -119,7 +126,8 @@ ifs::Image& ifs::Image::operator=(ifs::Image &&Img)
 
 ifs::Image::~Image()
 {
-    delete m_Data;
+    // Buffers come from malloc/calloc (directly or through stb_image)
+    std::free(m_Data);
 }
 
 int ifs::Image::GetWidth() const { return m_Width; }

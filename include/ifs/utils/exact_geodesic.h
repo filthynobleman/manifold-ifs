@@ -68,6 +68,7 @@ namespace igl
 #include <fstream>
 #include <iostream>
 #include <set>
+#include <limits>
 #include <vector>
 #include <memory>
 #include <cmath>
@@ -3283,6 +3284,12 @@ IGL_INLINE void igl::exact_geodesic(
   for (int i = 0; i < target.size(); i++)
   {
 	exact_algorithm.trace_back(target[i], path);
+	if (path.size() < 2)
+	{
+		// Unreachable target (different connected component) or degenerate path
+		D(i) = std::numeric_limits<typename DerivedD::Scalar>::infinity();
+		continue;
+	}
 	D(i) = igl::geodesic::length(path);
     Eigen::RowVector3d p0{  path[path.size() - 1].x(),
 							path[path.size() - 1].y(),

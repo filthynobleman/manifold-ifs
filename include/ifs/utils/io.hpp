@@ -11,6 +11,8 @@
 
 #include <Eigen/Dense>
 
+#include <string>
+
 namespace ifs
 {
 

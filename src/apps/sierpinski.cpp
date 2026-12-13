@@ -78,7 +78,7 @@ int main(int argc, const char* const argv[])
     Displacers.setZero(3, 2);
     for (int i = 0; i < 3; ++i)
     {
-        double t = i * 2.0 * M_PI / 3.0;
+        double t = i * 2.0 * ifs::PI / 3.0;
         Displacers(i, 0) = std::sin(t);
         Displacers(i, 1) = std::cos(t);
     }

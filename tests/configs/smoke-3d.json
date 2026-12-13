@@ -1,0 +1,18 @@
+{
+    "input_mesh": "../../samples/meshes/bird.obj",
+
+    "num_parts": 20000,
+    "num_iters": 60,
+    "accumulate_from": 20,
+
+    "source_tri": 140,
+    "num_attractors": 4,
+    "attraction_factor": 0.5,
+    "pattern_scale": 1,
+
+    "simulation_type": "avoid_opposite",
+    "geodesic_method": "fmm",
+
+    "output_file": "smoke-3d.png",
+    "output_resolution": 512
+}

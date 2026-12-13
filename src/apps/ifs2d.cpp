@@ -13,6 +13,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
+#include <cctype>
 #include <iostream>
 #include <fstream>
 #include <sstream>
@@ -56,8 +58,8 @@ void ParseArgs(const std::string& Filename,
         Displacers.resize(j["directions"].size(), 2);
         for (int i = 0; i < j["directions"].size(); ++i)
         {
-            Displacers(i, 0) = std::cos(j["directions"][i].get<double>() * M_PI / 180.0);
-            Displacers(i, 1) = std::sin(j["directions"][i].get<double>() * M_PI / 180.0);
+            Displacers(i, 0) = std::cos(j["directions"][i].get<double>() * ifs::PI / 180.0);
+            Displacers(i, 1) = std::sin(j["directions"][i].get<double>() * ifs::PI / 180.0);
         }
 
         if (!j.contains("velocities"))
@@ -107,7 +109,7 @@ void ParseArgs(const std::string& Filename,
         std::transform(SimTypeStr.begin(), 
                        SimTypeStr.end(), 
                        SimTypeStr.begin(), 
-                       [] (char c) { return (char)std::tolower((int)c); });
+                       [] (unsigned char c) { return (char)std::tolower(c); });
         if (SimTypeStr == "regular")
             JSONArgs.SimType = ifs::SimulationType::REGULAR;
         else if (SimTypeStr == "no_duplicate")

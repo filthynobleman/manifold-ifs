@@ -1,104 +1,109 @@
 /**
  * @file        expuv.cpp
- * 
- * @brief       
- * 
+ *
+ * @brief
+ *
  * @author      Filippo Maggioli (maggioli.filippo@gmail.com)
- * 
+ *
  * @date        2026-02-18
  */
 #include <ifs/3d/expuv.hpp>
 
-#include <ifs/utils/exact_geodesic.h>
+#include <cmath>
+#include <utility>
+
 
 ifs::ExpMapUV::ExpMapUV(const ifs::Mesh &M, int SourceTri)
-    : m_Mesh(M), m_Source(SourceTri)
+    : ExpMapUV(ifs::GeodesicSolver(M, ifs::GeodesicMethod::EXACT), SourceTri)
+{ }
+
+ifs::ExpMapUV::ExpMapUV(const ifs::GeodesicSolver &Solver, int SourceTri)
+    : m_Mesh(&Solver.GetMesh()), m_Source(SourceTri)
 {
-    // Compute geodesic distances
-    Eigen::VectorXi VS(0);
-    Eigen::VectorXi FS(1);
-    FS[0] = SourceTri;
-    Eigen::VectorXi VT = Eigen::VectorXi::LinSpaced(M.NumVertices(), 0, M.NumVertices() - 1);
-    Eigen::VectorXi FT(0);
-    Eigen::MatrixXd G3D;
-    igl::exact_geodesic(M.Vertices(), M.Triangles(), VS, FS, VT, FT, m_Dists, G3D);
+    Solver.Solve(SourceTri, m_Dists, m_Grads);
+    Init();
+}
 
-    // Pick an orthogonal basis for the triangle
-    Eigen::Matrix3d J;
-    J.row(0) = M.Vertex(M.Triangles(SourceTri, 1)) - M.Vertex(M.Triangles(SourceTri, 0));
-    J.row(0) = J.row(0).stableNormalized();
-    J.row(1) = M.Vertex(M.Triangles(SourceTri, 2)) - M.Vertex(M.Triangles(SourceTri, 0));
-    J.row(1) = (J.row(1) - J.row(1).dot(J.row(0)) * J.row(0)).stableNormalized();
-    J.row(2) = M.Normal(SourceTri);
+ifs::ExpMapUV::ExpMapUV(const ifs::Mesh &M,
+                        int SourceTri,
+                        Eigen::VectorXd Dists,
+                        Eigen::MatrixXd Dirs)
+    : m_Mesh(&M), m_Source(SourceTri), m_Dists(std::move(Dists)), m_Grads(std::move(Dirs))
+{
+    Init();
+}
 
-    // Gradient to 2D
-    G3D = (G3D * J.inverse()).eval();
-    m_Grads = G3D.block(0, 0, M.NumVertices(), 2);
-    m_Grads.rowwise().normalize();
 
-    // UV coordinates from polar
+void ifs::ExpMapUV::Init()
+{
+    const ifs::Mesh& M = *m_Mesh;
+
+    // UV coordinates from polar: distance times the (unit) initial direction
     m_UV.resize(M.NumVertices(), 2);
-    #pragma omp parallel for
     for (int v = 0; v < M.NumVertices(); ++v)
     {
-        double theta = std::atan2(m_Grads(v, 1), m_Grads(v, 0));
-        m_UV(v, 0) = std::cos(theta);
-        m_UV(v, 1) = std::sin(theta);
-        m_UV.row(v) *= m_Dists[v];
+        Eigen::Vector2d g = m_Grads.row(v).transpose();
+        double n = g.norm();
+        if (n > 0.0)
+            g /= n;
+        m_Grads.row(v) = g.transpose();
+        m_UV.row(v) = (m_Dists[v] * g).transpose();
     }
-}
 
-ifs::ExpMapUV::ExpMapUV(const ifs::ExpMapUV &Map)
-    : m_Mesh(Map.m_Mesh)
-{
-    m_Source = Map.m_Source;
-    m_Dists = Map.m_Dists;
-    m_UV = Map.m_UV;
-    m_Grads = Map.m_Grads;
-}
+    // Per-face conversion from UV displacements to barycentric displacements.
+    // [ uv_0 uv_1 uv_2 ; 1 1 1 ] * dlambda = [ duv ; 0 ]
+    const int NF = M.NumTriangles();
+    m_UV2Bary.resize(NF);
+    m_Valid.assign(NF, 0);
+    std::vector<double> SignedRatio(NF, 0.0);
+    #pragma omp parallel for
+    for (int t = 0; t < NF; ++t)
+    {
+        Eigen::Vector2d a = GetUV(M.Triangles(t, 0));
+        Eigen::Vector2d b = GetUV(M.Triangles(t, 1));
+        Eigen::Vector2d c = GetUV(M.Triangles(t, 2));
+        double A2 = (b - a).x() * (c - a).y() - (b - a).y() * (c - a).x();
+        double Ratio = A2 / std::max(1e-300, 2.0 * M.Area(t));
+        SignedRatio[t] = std::isfinite(Ratio) ? Ratio : 0.0;
 
-ifs::ExpMapUV::ExpMapUV(ifs::ExpMapUV &&Map)
-    : m_Mesh(Map.m_Mesh)
-{
-    m_Source = std::move(Map.m_Source);
-    m_Dists = std::move(Map.m_Dists);
-    m_UV = std::move(Map.m_UV);
-    m_Grads = std::move(Map.m_Grads);
-}
+        // Closed form inverse of the 3x3 system: gradients of the barycentric
+        // coordinates in the UV plane, i.e., rot90(opposite edge) / (2A)
+        Eigen::Matrix<double, 3, 2> B;
+        B.setZero();
+        if (std::abs(A2) > 0.0 && std::isfinite(A2))
+        {
+            const Eigen::Vector2d P[3] = { a, b, c };
+            for (int k = 0; k < 3; ++k)
+            {
+                Eigen::Vector2d e = P[(k + 2) % 3] - P[(k + 1) % 3];
+                B(k, 0) = -e.y() / A2;
+                B(k, 1) =  e.x() / A2;
+            }
+        }
+        m_UV2Bary[t] = B;
+    }
 
-ifs::ExpMapUV::~ExpMapUV() { }
+    // The log map preserves orientation, so the majority sign (by area) tells
+    // which orientation is the right one, regardless of the mesh convention.
+    double Pos = 0.0, Neg = 0.0;
+    for (int t = 0; t < NF; ++t)
+    {
+        if (SignedRatio[t] > 0.0)
+            Pos += M.Area(t);
+        else
+            Neg += M.Area(t);
+    }
+    double Sign = Pos >= Neg ? 1.0 : -1.0;
 
-const ifs::Mesh &ifs::ExpMapUV::GetMesh() const { return m_Mesh; }
-int ifs::ExpMapUV::GetSource() const { return m_Source; }
-
-const Eigen::VectorXd &ifs::ExpMapUV::GetDistance() const { return m_Dists; }
-double ifs::ExpMapUV::GetDistance(int v) const { return m_Dists[v]; }
-double ifs::ExpMapUV::GetDistance(int t, const Eigen::Vector3d &lambda) const
-{
-    double d = 0.0;
-    for (int j = 0; j < 3; ++j)
-        d += lambda[j] * GetDistance(GetMesh().Triangles(t, j));
-    return d;
-}
-
-const Eigen::MatrixXd &ifs::ExpMapUV::GetUV() const { return m_UV; }
-Eigen::Vector2d ifs::ExpMapUV::GetUV(int v) const { return GetUV().row(v); }
-Eigen::Vector2d ifs::ExpMapUV::GetUV(int t, const Eigen::Vector3d &lambda) const
-{
-    Eigen::Vector2d uv;
-    uv.setZero();
-    for (int j = 0; j < 3; ++j)
-        uv += lambda[j] * GetUV(GetMesh().Triangles(t, j));
-    return uv;
-}
-
-const Eigen::MatrixXd &ifs::ExpMapUV::GetGrad() const { return m_Grads; }
-Eigen::Vector2d ifs::ExpMapUV::GetGrad(int v) const { return GetGrad().row(v); }
-Eigen::Vector2d ifs::ExpMapUV::GetGrad(int t, const Eigen::Vector3d &lambda) const
-{
-    Eigen::Vector2d g;
-    g.setZero();
-    for (int j = 0; j < 3; ++j)
-        g += lambda[j] * GetGrad(GetMesh().Triangles(t, j));
-    return g;
+    // Valid triangles keep their orientation and are not crushed or blown up
+    // by the map. Thresholds are loose: they only target actual fold-overs.
+    m_NumInvalid = 0;
+    for (int t = 0; t < NF; ++t)
+    {
+        double r = Sign * SignedRatio[t];
+        bool Ok = r > 1e-3 && r < 1e3;
+        m_Valid[t] = Ok ? 1 : 0;
+        if (!Ok)
+            ++m_NumInvalid;
+    }
 }
